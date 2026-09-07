@@ -1,0 +1,82 @@
+﻿[
+    {
+        "Hash":  "09C2CF0DA108473D342D66AAD7E0A128CB267C2149426BD206A57A6A3CA83B7F",
+        "Path":  ".\\GitMe.psd1"
+    },
+    {
+        "Hash":  "C988F0A56AA6A00984DACB8A58F4BDE00514E8F694170AFB3C050F55FF89B230",
+        "Path":  ".\\GitMe.psm1"
+    },
+    {
+        "Hash":  "479906202CF31BAA8C59FCE0417ABBA27512430A4D80B2D5CFBAFF13BF3A784E",
+        "Path":  ".\\private\\Add-GitMeRemote.ps1"
+    },
+    {
+        "Hash":  "5904F88A5620FF95552E5FAD9535465CD0CFF78279AF0064BD70BEE19BFC9AF2",
+        "Path":  ".\\private\\ConvertTo-GitMePlainText.ps1"
+    },
+    {
+        "Hash":  "7100EE9D7EEF833E514A0F4BBFC1907154C220CB4C3E0F932715317530EB0DD7",
+        "Path":  ".\\private\\Get-GitMeConfig.ps1"
+    },
+    {
+        "Hash":  "75306F7362481BE72B9FCDC72022AD1BE65F867275DE3B0E27C90E2888CF72EE",
+        "Path":  ".\\private\\Get-GitMeVersion.ps1"
+    },
+    {
+        "Hash":  "7EFD76F9D9243FC0F7FCFA30F3B38B7FDBF1A607F941C9E1AC8730CA79878213",
+        "Path":  ".\\private\\Get-GitMeVersionFromCommit.ps1"
+    },
+    {
+        "Hash":  "2F214BDE95381F49FC972839877166A5BC63B7EB3794867E8C3507FAD2D0F517",
+        "Path":  ".\\private\\Get-HttpStatusCode.ps1"
+    },
+    {
+        "Hash":  "CFB70FD0430D4ECADF03F830D5A499F734823510C232002EF1AD7D01EE1D8CB8",
+        "Path":  ".\\private\\Initialize-GitMeRepository.ps1"
+    },
+    {
+        "Hash":  "58C17B60A117FAF8660631C2870246B84FF5EF05D042577D69B45C2F042D08F2",
+        "Path":  ".\\private\\Invoke-GitMeNative.ps1"
+    },
+    {
+        "Hash":  "31CC393C89AA6D8AD4C790A13CF4640A3C6CFE0311BC016C063FE32027B52F61",
+        "Path":  ".\\private\\New-GitMeInitialCommit.ps1"
+    },
+    {
+        "Hash":  "04D1A4415E89FB9FACE225992482D7EA8B344D8D20B2BBAC87D36E6732105CB2",
+        "Path":  ".\\private\\New-GitMeVersionTag.ps1"
+    },
+    {
+        "Hash":  "31B3F4F153568A9235C54EF34113C82AD7815ABE065B5FC66F0027AAB399B78C",
+        "Path":  ".\\private\\New-LocalRepository.ps1"
+    },
+    {
+        "Hash":  "5F0010A198B08A8948B55D0D18137D2D481702709DD735CF4B57A093A4D76FEB",
+        "Path":  ".\\private\\New-RemoteRepository.ps1"
+    },
+    {
+        "Hash":  "4DBBEDC3CA8A8771A49750589B424B301DA893F317441CA022097604D55B819A",
+        "Path":  ".\\private\\Register-GitMeArgumentCompleter.ps1"
+    },
+    {
+        "Hash":  "4820512301DA4DAE27453866ABACE89B3D892298D3422DB1A6C83CD78E01A2D7",
+        "Path":  ".\\private\\Show-GitMeInstruction.ps1"
+    },
+    {
+        "Hash":  "E15B3373F1310F77092434BA46EE58EA275B81272A7F64046D2ECE789BD366AE",
+        "Path":  ".\\private\\Test-GitMePrerequisite.ps1"
+    },
+    {
+        "Hash":  "212EA61EF8B947CB140AD98796CDD5D5AF5FD859DAB0BEFF317DD371384A8B47",
+        "Path":  ".\\private\\Write-GitMeLog.ps1"
+    },
+    {
+        "Hash":  "F702D1B5924C86E4E79C05826B5ABD32405361656B6DD32131FDF3C4F37DC6A9",
+        "Path":  ".\\public\\Get-GitmeTabCompletion.ps1"
+    },
+    {
+        "Hash":  "92429606209338C5801DF227C2D50E36AA42D0BFC17BD039758CB42149515773",
+        "Path":  ".\\public\\Invoke-Gitme.ps1"
+    }
+]

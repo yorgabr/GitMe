@@ -1,0 +1,458 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+    Invoke-Gitme initializes a Git repository, optionally creates a remote, and pushes it.
+
+.DESCRIPTION
+    Idempotent, convention-driven Git repository bootstrapper supporting GitHub, GitLab,
+    and local/CIFS remotes. Compatible with Windows PowerShell 5.1 and PowerShell 7+.
+
+.EXAMPLE
+    Invoke-Gitme -UserName jdoe -RepoName myproject -Provider GitHub -VerboseOutput
+
+.EXAMPLE
+    Invoke-Gitme -Provider Local -RemotePath '\\nas\git' -RepoName myproject -Force
+
+.EXAMPLE
+    Invoke-Gitme -Path C:\Projects\Foo -Verbose
+
+.EXAMPLE
+    $secure = Read-Host -AsSecureString -Prompt 'GitHub token'
+    Invoke-Gitme -RepoName myproject -Provider GitHub -CreateRemote -TokenSecure $secure
+#>
+function Invoke-Gitme {
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+    param(
+        [string]$Path = (Get-Location),
+
+        # No default value here on purpose: the leaf-name default must be
+        # derived from the *resolved* -Path, not from the current working
+        # directory at parameter-bind time. See resolution block below.
+        [string]$RepoName,
+
+        [ValidateSet('GitHub', 'GitLab', 'Local')]
+        [string]$Provider = 'GitHub',
+
+        [string]$RemotePath,
+        [string]$UserName,
+        [string]$UserEmail,
+        [string]$PackVersion,
+        [switch]$Force,
+        [switch]$CreateRemote,
+        [switch]$Private,
+
+        # Plain-text token, kept for backward compatibility with existing
+        # automation (e.g. -Token $env:GITHUB_TOKEN). Prefer -TokenSecure.
+        [string]$Token,
+
+        # Preferred, secure alternative to -Token. Takes precedence when both
+        # are supplied.
+        [securestring]$TokenSecure,
+
+        [string]$ApiBaseUrl,
+        [switch]$NoLocalConfig,
+        [switch]$Version,
+        [switch]$Help,
+        [switch]$VerboseOutput,
+        [switch]$AutoBump
+    )
+
+    # Meta flags — these exit early without performing any repository operations
+    if ($Version) {
+        "GitMe version $script:GitMeVersion"
+        return
+    }
+
+    if ($Help) {
+        @"
+Invoke-Gitme -- Initialize a Git repository with tagging and remote publishing.
+
+Usage:
+  Invoke-Gitme -RepoName <n> [options]
+  gitme        -RepoName <n> [options]
+
+Required:
+  -RepoName              Repository name (default: leaf folder name of -Path)
+
+Identity (optional):
+  -UserName              Committer name (default: git config user.name)
+  -UserEmail             Committer email (default: git config user.email)
+
+Remote:
+  -Provider              GitHub | GitLab | Local  (default: GitHub)
+  -CreateRemote          Create the remote repository via API (GitHub/GitLab)
+  -Private               Make the remote repository private
+  -Token                 API token as plain text (legacy; prefer -TokenSecure)
+  -TokenSecure           API token as a SecureString (recommended)
+  -ApiBaseUrl            Override API endpoint (e.g. GitHub Enterprise)
+  -RemotePath            UNC or local path when Provider = Local
+
+Versioning:
+  -PackVersion           SemVer string for tag (default: 0.1.0 or auto-detected)
+  -AutoBump              Derive next SemVer from Conventional Commits
+  -Force                 Recreate tag if it exists; re-init if needed
+
+Config:
+  -NoLocalConfig         Do not write local git user.name / user.email
+  -VerboseOutput         Print INFO and SUCCESS messages
+  -Verbose               Print DEBUG messages in addition to all other levels
+  -Version               Show version and exit
+  -Help                  Show this help and exit
+
+Examples:
+  gitme -RepoName myproject -Provider GitHub -CreateRemote -Token "tok"
+  gitme -RepoName myproject -Provider GitLab -CreateRemote -Token "tok"
+  gitme -RepoName myproject -Provider Local -RemotePath '\\server\share'
+  gitme -Path C:\Projects\Foo -Verbose
+"@
+        return
+    }
+
+    # Resolve path — create directory if it does not exist
+    #
+    # $originalLocation and $targetDirPreexisted are captured BEFORE anything
+    # is created, purely for failure-recovery bookkeeping: if this invocation
+    # fails later on, the catch block below needs to know whether the target
+    # directory is something this run brought into existence (safe to delete
+    # wholesale) and, if the process has to step out of a deleted directory,
+    # where to land instead of a now-nonexistent path.
+    $originalLocation = (Get-Location).Path
+    $targetDirPreexisted = Test-Path -LiteralPath $Path
+
+    $target = Resolve-Path $Path -ErrorAction SilentlyContinue
+    if (-not $target) {
+        $target = (New-Item -ItemType Directory -Path $Path -Force).FullName
+    }
+    else {
+        $target = $target.Path
+    }
+    Push-Location $target
+
+    # ── Rollback bookkeeping ─────────────────────────────────────────────────
+    # Populated as the pipeline below progresses. On failure, the catch block
+    # uses this to undo exactly what THIS invocation is responsible for —
+    # never anything that pre-existed the call — so a failed run leaves zero
+    # extra footprint instead of a half-initialized repository, a dangling
+    # tag, or a half-wired remote behind.
+    $rollbackState = [ordered]@{
+        TargetDirCreated = -not $targetDirPreexisted
+        GitDirPreexisted = Test-Path '.git'
+        TagName          = $null
+        RemoteAdded      = $false
+        LocalBarePath    = $null
+    }
+
+    try {
+        # ── RepoName resolution ────────────────────────────────────────────────
+        # Must happen after $target is resolved, and only fall back to the leaf
+        # name of the RESOLVED target — not Get-Location — so that -RepoName
+        # stays consistent with an explicitly supplied -Path.
+        if (-not $PSBoundParameters.ContainsKey('RepoName') -or [string]::IsNullOrWhiteSpace($RepoName)) {
+            $RepoName = Split-Path -Leaf $target
+        }
+
+        # ── Log-level resolution ──────────────────────────────────────────────
+        # -Verbose (standard PS switch) activates Debug level, which is a
+        # superset of Info.  -VerboseOutput activates Info level only.
+        # Neither switch leaves the level at Quiet.
+        if ($PSCmdlet.MyInvocation.BoundParameters.ContainsKey('Verbose') -and
+            $PSCmdlet.MyInvocation.BoundParameters['Verbose'] -eq $true) {
+            $script:GitMeLogLevel = 'Debug'
+        }
+        elseif ($VerboseOutput) {
+            $script:GitMeLogLevel = 'Info'
+        }
+        else {
+            $script:GitMeLogLevel = 'Quiet'
+        }
+
+        Write-GitMeLog -Level Debug -Message "GitMe $script:GitMeVersion starting."
+        Write-GitMeLog -Level Debug -Message "Resolved target path: $target"
+        Write-GitMeLog -Level Debug -Message "Resolved RepoName: '$RepoName'"
+        Write-GitMeLog -Level Debug -Message "Parameters: RepoName='$RepoName' Provider='$Provider' CreateRemote=$CreateRemote AutoBump=$AutoBump Force=$Force"
+
+        # Prerequisites
+        Test-GitMePrerequisite
+
+        # Identity fallback chain: explicit param > git config > environment
+        $defaultName = Get-GitMeConfig 'user.name'
+        $defaultEmail = Get-GitMeConfig 'user.email'
+
+        Write-GitMeLog -Level Debug -Message "Git global user.name='$defaultName' user.email='$defaultEmail'"
+
+        $devName = if ($UserName) { $UserName }  elseif ($defaultName) { $defaultName }  else { $env:USERNAME }
+        $devEmail = if ($UserEmail) { $UserEmail } elseif ($defaultEmail) { $defaultEmail } else { '' }
+
+        Write-GitMeLog -Level Debug -Message "Resolved identity: name='$devName' email='$devEmail'"
+
+        # Version resolution — attempt to read from existing tags first
+        $describeResult = Invoke-GitMeNative @('describe', '--tags', '--abbrev=0')
+
+        Write-GitMeLog -Level Debug -Message "git describe exit=$($describeResult.ExitCode) output='$($describeResult.Output)'"
+
+        $currentTag = if ($describeResult.ExitCode -eq 0 -and $describeResult.Output) {
+            ($describeResult.Output -replace '^v', '').Trim()
+        }
+        else {
+            '0.1.0'
+        }
+
+        Write-GitMeLog -Level Debug -Message "Current tag resolved to: '$currentTag'"
+
+        if ($AutoBump) {
+            $PackVersion = Get-GitMeVersionFromCommit -CurrentVersion $currentTag
+            Write-GitMeLog -Level Info  -Message "Auto-bumped version: $PackVersion"
+            Write-GitMeLog -Level Debug -Message "Version before bump: '$currentTag' — after: '$PackVersion'"
+        }
+        elseif (-not $PackVersion) {
+            $PackVersion = $currentTag
+            Write-GitMeLog -Level Debug -Message "PackVersion not supplied — using current tag: '$PackVersion'"
+        }
+        else {
+            Write-GitMeLog -Level Debug -Message "PackVersion supplied explicitly: '$PackVersion'"
+        }
+
+        # ── Token resolution ─────────────────────────────────────────────────
+        # -TokenSecure (SecureString) takes precedence when supplied. -Token
+        # remains supported for scripted/CI usage (e.g. -Token $env:GITHUB_TOKEN)
+        # but is never written to any log stream in this module.
+        $resolvedToken = if ($PSBoundParameters.ContainsKey('TokenSecure')) {
+            ConvertTo-GitMePlainText -SecureString $TokenSecure
+        }
+        else {
+            $Token
+        }
+
+        # ShouldProcess guard — provides -WhatIf and -Confirm support
+        $operation = "Initialise Git repository '$RepoName' at $target with remote $Provider"
+        if (-not $PSCmdlet.ShouldProcess($target, $operation)) { return }
+
+        # Local setup via splatting
+        $repoParams = @{
+            DevName        = $devName
+            DevEmail       = $devEmail
+            SetLocalConfig = (-not $NoLocalConfig.IsPresent)
+            Force          = $Force
+        }
+
+        Write-GitMeLog -Level Debug -Message "Calling Initialize-GitMeRepository with SetLocalConfig=$($repoParams.SetLocalConfig)"
+
+        Initialize-GitMeRepository @repoParams
+
+        $commitParams = @{
+            RepoName    = $RepoName
+            PackVersion = $PackVersion
+            DevName     = $devName
+            DevEmail    = $devEmail
+        }
+
+        Write-GitMeLog -Level Debug -Message "Calling New-GitMeInitialCommit for '$RepoName' v$PackVersion"
+
+        New-GitMeInitialCommit @commitParams
+
+        $tagParams = @{
+            RepoName    = $RepoName
+            PackVersion = $PackVersion
+            DevName     = $devName
+            DevEmail    = $devEmail
+            Force       = $Force
+        }
+
+        Write-GitMeLog -Level Debug -Message "Calling New-GitMeVersionTag for v$PackVersion"
+
+        # Snapshot tag existence *before* delegating to New-GitMeVersionTag so
+        # the catch block below can tell a tag THIS run created apart from one
+        # that already existed (and that -Force may simply have recreated) —
+        # only the former is safe to delete automatically on failure.
+        $tagExistedBeforeThisRun = [bool](Invoke-GitMeNative @('tag', '-l', "v$PackVersion")).Output
+
+        New-GitMeVersionTag @tagParams
+
+        if (-not $tagExistedBeforeThisRun -and (Invoke-GitMeNative @('tag', '-l', "v$PackVersion")).Output) {
+            $rollbackState.TagName = "v$PackVersion"
+        }
+
+        # Remote creation — triggered by -CreateRemote or implicitly for Local provider
+        $remoteInfo = $null
+        if ($CreateRemote -or $Provider -eq 'Local') {
+            Write-GitMeLog -Level Debug -Message "Remote creation requested — Provider='$Provider'"
+
+            switch ($Provider) {
+                'GitHub' {
+                    if (-not $resolvedToken) { throw '-Token or -TokenSecure is required for GitHub remote creation.' }
+                    $remoteParams = @{
+                        Provider  = 'GitHub'
+                        Owner     = $devName
+                        Name      = $RepoName
+                        Token     = $resolvedToken
+                        IsPrivate = $Private.IsPresent
+                    }
+                    if ($ApiBaseUrl) {
+                        $remoteParams['ApiBaseUrl'] = $ApiBaseUrl
+                        Write-GitMeLog -Level Debug -Message "GitHub ApiBaseUrl override: '$ApiBaseUrl'"
+                    }
+                    $remoteInfo = New-RemoteRepository @remoteParams
+                }
+                'GitLab' {
+                    if (-not $resolvedToken) { throw '-Token or -TokenSecure is required for GitLab remote creation.' }
+                    $remoteParams = @{
+                        Provider  = 'GitLab'
+                        Owner     = $devName
+                        Name      = $RepoName
+                        Token     = $resolvedToken
+                        IsPrivate = $Private.IsPresent
+                    }
+                    if ($ApiBaseUrl) {
+                        $remoteParams['ApiBaseUrl'] = $ApiBaseUrl
+                        Write-GitMeLog -Level Debug -Message "GitLab ApiBaseUrl override: '$ApiBaseUrl'"
+                    }
+                    $remoteInfo = New-RemoteRepository @remoteParams
+                }
+                'Local' {
+                    if (-not $RemotePath) { throw '-RemotePath is required when Provider is Local.' }
+                    $localParams = @{
+                        RemotePath = $RemotePath
+                        RepoName   = $RepoName
+                    }
+                    Write-GitMeLog -Level Debug -Message "Local bare repository path: '$RemotePath'"
+
+                    # Recorded speculatively, BEFORE the call: if the bare
+                    # repository does not exist yet, New-LocalRepository is
+                    # about to create it, and it is purely local disk state —
+                    # safe (and desirable) to delete wholesale if a later step
+                    # in this run fails, including if New-LocalRepository
+                    # itself throws partway through its own work.
+                    $localBarePath = Join-Path $RemotePath "$RepoName.git"
+                    if (-not (Test-Path (Join-Path $localBarePath 'HEAD'))) {
+                        $rollbackState.LocalBarePath = $localBarePath
+                    }
+
+                    $remoteInfo = New-LocalRepository @localParams
+                }
+            }
+
+            Write-GitMeLog -Level Debug -Message "Remote info — CloneUrl='$($remoteInfo.CloneUrl)' Provider='$($remoteInfo.Provider)'"
+        }
+        else {
+            Write-GitMeLog -Level Debug -Message "No remote creation requested — skipping API call."
+        }
+
+        # Push or display manual instructions
+        if ($remoteInfo) {
+            Write-GitMeLog -Level Debug -Message "Pushing to remote '$($remoteInfo.CloneUrl)'"
+
+            # Same idea as the tag snapshot above: only an 'origin' that THIS
+            # run actually created should be removed if something goes wrong
+            # further down; an 'origin' that already pointed somewhere else
+            # (Add-GitMeRemote's set-url fallback) must be left exactly as
+            # it was found.
+            $originExistedBeforeThisRun = (Invoke-GitMeNative @('remote')).Output -contains 'origin'
+
+            Add-GitMeRemote -RemoteUrl $remoteInfo.CloneUrl -PackVersion $PackVersion
+
+            if (-not $originExistedBeforeThisRun) { $rollbackState.RemoteAdded = $true }
+
+            Write-GitMeLog -Level Success -Message '=== Repository is live ==='
+        }
+        else {
+            $instructionParams = @{
+                Provider    = $Provider
+                User        = $devName
+                Repo        = $RepoName
+                PackVersion = $PackVersion
+                RemoteUrl   = $RemotePath
+            }
+            Show-GitMeInstruction @instructionParams
+            Write-GitMeLog -Level Success -Message '=== Local initialization complete ==='
+        }
+
+        Write-GitMeLog -Level Debug -Message "Invoke-Gitme completed successfully."
+    }
+    catch {
+        # ── Failure handling: explain what happened, then undo what THIS
+        # invocation is responsible for ──────────────────────────────────────
+        # Previously a failed run just let the raw exception from whichever
+        # private function threw bubble up, leaving behind whatever partial
+        # git state the last successful step produced (an initialized .git
+        # with no remote, a dangling tag, a half-wired 'origin', ...) with no
+        # indication of what to clean up. This block restores a "zero
+        # footprint" guarantee for everything it can safely undo, logs an
+        # itemized account of what was rolled back and what still needs the
+        # caller's manual attention, and only THEN re-raises the ORIGINAL
+        # error untouched — so callers (and Pester's Should -Throw '*...*'
+        # assertions) keep matching the exact original message.
+        $undone = [System.Collections.Generic.List[string]]::new()
+        $manual = [System.Collections.Generic.List[string]]::new()
+
+        if ($rollbackState.TagName) {
+            $del = Invoke-GitMeNative @('tag', '-d', $rollbackState.TagName)
+            if ($del.ExitCode -eq 0) { $undone.Add("deleted tag $($rollbackState.TagName)") }
+            else { $manual.Add("delete the tag '$($rollbackState.TagName)' by hand (git tag -d $($rollbackState.TagName))") }
+        }
+
+        if ($rollbackState.RemoteAdded) {
+            $rm = Invoke-GitMeNative @('remote', 'remove', 'origin')
+            if ($rm.ExitCode -eq 0) { $undone.Add("removed the local remote 'origin'") }
+            else { $manual.Add("remove the local remote 'origin' by hand (git remote remove origin)") }
+        }
+
+        if ($rollbackState.LocalBarePath -and (Test-Path $rollbackState.LocalBarePath)) {
+            Remove-Item -LiteralPath $rollbackState.LocalBarePath -Recurse -Force -ErrorAction SilentlyContinue
+            if (-not (Test-Path $rollbackState.LocalBarePath)) { $undone.Add("removed the freshly created bare repository '$($rollbackState.LocalBarePath)'") }
+            else { $manual.Add("remove the bare repository '$($rollbackState.LocalBarePath)' by hand") }
+        }
+
+        if (-not $rollbackState.GitDirPreexisted) {
+            if ($rollbackState.TargetDirCreated) {
+                # The whole working directory was created by this invocation.
+                # Step out of it first — Windows refuses to remove a
+                # directory that is still the process's current directory —
+                # then delete it entirely so nothing of this run is left on
+                # disk at all.
+                Set-Location -LiteralPath $originalLocation -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+                if (-not (Test-Path -LiteralPath $target)) { $undone.Add("removed the newly created directory '$target'") }
+                else { $manual.Add("remove the directory '$target' by hand") }
+            }
+            else {
+                # Directory pre-existed but .git did not: only the repository
+                # this run created needs to go, not the surrounding folder.
+                Remove-Item -LiteralPath (Join-Path $target '.git') -Recurse -Force -ErrorAction SilentlyContinue
+                if (-not (Test-Path (Join-Path $target '.git'))) { $undone.Add("removed the newly initialized .git folder in '$target'") }
+                else { $manual.Add("remove the '.git' folder in '$target' by hand") }
+            }
+        }
+
+        if ($remoteInfo -and $Provider -ne 'Local') {
+            # A hosted GitHub/GitLab repository is an external side effect
+            # this module never deletes automatically — doing so silently on
+            # failure would be more dangerous than leaving it for a human to
+            # review, so it is only ever reported here, never removed.
+            $manual.Add("a remote repository may already have been created on $Provider for '$RepoName' — GitMe never deletes remote repositories automatically; remove it by hand if it is not wanted")
+        }
+
+        Write-GitMeLog -Level Error -Message "Invoke-Gitme failed for '$RepoName' at '$target': $($_.Exception.Message)"
+        if ($undone.Count -gt 0) {
+            Write-GitMeLog -Level Warn -Message "Rolled back to leave zero footprint: $($undone -join '; ')."
+        }
+        if ($manual.Count -gt 0) {
+            Write-GitMeLog -Level Warn -Message "Needs your attention: $($manual -join '; ')."
+        }
+
+        throw
+    }
+    finally {
+        try {
+            Pop-Location -ErrorAction Stop
+        }
+        catch {
+            # The directory pushed into above may have just been removed by
+            # the zero-footprint cleanup in the catch block. Falling back to
+            # the caller's original location keeps the session in a valid
+            # directory instead of surfacing a confusing "path not found"
+            # error on top of the real one.
+            Set-Location -LiteralPath $originalLocation -ErrorAction SilentlyContinue
+        }
+        Write-GitMeLog -Level Debug -Message "Working directory restored."
+    }
+}

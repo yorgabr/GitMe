@@ -89,11 +89,11 @@ The default chain never rewrites your files: FormatCheck only reports the files 
 
 ## Writing Tests
 
-Tests in this project use Pester 5. Each file starts the same way: its `BeforeAll` imports `tests/Helpers/GitMe.TestHelpers.psm1` and calls `Import-GitMeTestModule`, which loads the module once from `src/GitMe.psd1`. Never dot-source files from `src/` in a test: two copies of a function means a mock can hit the wrong one. Test private functions through `InModuleScope GitMe` and mock with `Mock -ModuleName GitMe`.
+Tests in this project use Pester 6 (pinned in `build\requirements.psd1`). Each file starts the same way: its `BeforeAll` imports `tests/Helpers/GitMe.TestHelpers.psm1` and calls `Import-GitMeTestModule`, which loads the module once from `src/GitMe.psd1`. Never dot-source files from `src/` in a test: two copies of a function means a mock can hit the wrong one. Test private functions through `InModuleScope GitMe` and mock with `Mock -ModuleName GitMe`.
 
 Name the `Describe` block after the function under test and the `It` blocks after behaviour, not after implementation. Use `-ForEach` for data-driven cases such as bump rules or HTTP status codes. Keep files, folders and repositories under `TestDrive:` and never use `$global:` variables or `$env:TEMP`, so the suite passes in any order.
 
-When you mock a command, prefer `ParameterFilter` over broad mocks, and match arguments by position (`$Arguments[0] -eq 'add'`) rather than by membership (`$Arguments -contains 'add'` also matches `git remote add`). A broad, unconditional mock can hide the very branch you meant to test. Give every mock a complete behaviour (a default mock plus filtered ones) so no call falls through to the real command. In `-ForEach` data, do not reuse the names of the mocked command's parameters, or a filter ends up comparing a parameter with itself.
+When you mock a command, prefer `ParameterFilter` over broad mocks, and match arguments by position (`$Arguments[0] -eq 'add'`) rather than by membership (`$Arguments -contains 'add'` also matches `git remote add`). A broad, unconditional mock can hide the very branch you meant to test. Give every mock a complete behaviour (a default mock plus filtered ones): in Pester 6 a call that matches no `ParameterFilter` fails instead of falling through to the real command. In `-ForEach` data, do not reuse the names of the mocked command's parameters, or a filter ends up comparing a parameter with itself.
 
 If your change touches the public `Invoke-Gitme` function, cover it in `tests/Unit/Public/Invoke-Gitme.Tests.ps1`, where every helper is mocked and the tests check what is called with which parameters, and, when the behaviour is visible from outside, in `tests/Integration/`.
 

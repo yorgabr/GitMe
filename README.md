@@ -120,7 +120,7 @@ GitMe/
 ├── src/
 │   ├── private/        # Internal helper functions (not exported)
 │   └── public/         # Invoke-Gitme, Get-GitmeTabCompletion
-├── tests/              # Pester 5 test suite
+├── tests/              # Pester 6 test suite
 ├── .editorconfig       # Encoding, line-ending and indentation rules
 ├── build.ps1           # Build entry point for developers and CI
 ├── gitme.build.ps1     # Invoke-Build script (loads build/tasks)

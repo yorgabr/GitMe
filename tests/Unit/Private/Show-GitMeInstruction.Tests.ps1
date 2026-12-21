@@ -7,6 +7,7 @@ Describe 'Show-GitMeInstruction' -Tag 'Unit' {
     BeforeEach {
         $script:Messages = [System.Collections.Generic.List[string]]::new()
         Mock -ModuleName GitMe Write-GitMeLog { $script:Messages.Add($Message) }
+        Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'Dev Name' } -ParameterFilter {
             ($Arguments -join ' ') -eq 'config user.name'
         }

@@ -271,6 +271,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         It 'stops before changing the repository' {
             Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' -WhatIf
 
+            Should -Invoke -CommandName Test-GitMePrerequisite -ModuleName GitMe -Times 0 -Exactly
             Should -Invoke -CommandName Initialize-GitMeRepository -ModuleName GitMe -Times 0 -Exactly
             Should -Invoke -CommandName New-GitMeInitialCommit -ModuleName GitMe -Times 0 -Exactly
             Should -Invoke -CommandName New-GitMeVersionTag -ModuleName GitMe -Times 0 -Exactly
@@ -278,14 +279,19 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             Should -Invoke -CommandName Add-GitMeRemote -ModuleName GitMe -Times 0 -Exactly
         }
 
-        It 'crashes on a missing target folder instead of reporting what it would do (R07)' -Tag 'Characterization' {
-            # New-Item honours -WhatIf and returns nothing, and reading
-            # .FullName from that fails under StrictMode.
+        It 'reports a missing target folder without creating it (R07)' {
             $missing = Join-Path -Path $TestDrive -ChildPath 'whatif-target'
 
-            { Invoke-Gitme -Path $missing -WhatIf } | Should -Throw -ErrorId '*PropertyNotFoundStrict*'
+            { Invoke-Gitme -Path $missing -WhatIf } | Should -Not -Throw
 
             Test-Path -LiteralPath $missing | Should -BeFalse
+            Should -Invoke -CommandName Test-GitMePrerequisite -ModuleName GitMe -Times 0 -Exactly
+        }
+
+        It 'leaves the caller location unchanged' {
+            Invoke-Gitme -Path $script:Target -WhatIf
+
+            (Get-Location).Path | Should -BeExactly $script:StartLocation
         }
     }
 

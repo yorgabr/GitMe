@@ -107,25 +107,34 @@ Examples:
         return
     }
 
-    # Resolve path — create directory if it does not exist
-    #
-    # $originalLocation and $targetDirPreexisted are captured BEFORE anything
-    # is created, purely for failure-recovery bookkeeping: if this invocation
-    # fails later on, the catch block below needs to know whether the target
-    # directory is something this run brought into existence (safe to delete
-    # wholesale) and, if the process has to step out of a deleted directory,
-    # where to land instead of a now-nonexistent path.
+    # ── Target and approval, before any side effect ──────────────────────────
+    # The path is only resolved here, never created: -WhatIf must report what
+    # would happen and change nothing, and -Confirm must ask before anything
+    # runs. $originalLocation and $targetDirPreexisted also feed the rollback
+    # below (whether the folder is this run's to delete, and where to step
+    # back to).
     $originalLocation = (Get-Location).Path
-    $targetDirPreexisted = Test-Path -LiteralPath $Path
+    $target = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    $targetDirPreexisted = Test-Path -LiteralPath $target
 
-    $target = Resolve-Path $Path -ErrorAction SilentlyContinue
-    if (-not $target) {
-        $target = (New-Item -ItemType Directory -Path $Path -Force).FullName
+    # The leaf of the RESOLVED target, not of Get-Location, so -RepoName
+    # stays consistent with an explicit -Path.
+    if (-not $PSBoundParameters.ContainsKey('RepoName') -or [string]::IsNullOrWhiteSpace($RepoName)) {
+        $RepoName = Split-Path -Path $target -Leaf
     }
-    else {
-        $target = $target.Path
+
+    $operation = "Initialise Git repository '$RepoName' at $target with remote $Provider"
+    if (-not $PSCmdlet.ShouldProcess($target, $operation)) {
+        return
     }
-    Push-Location $target
+    # Approved once, here: the steps below must not prompt again one by one.
+    # Set in this function's scope only; the helpers inherit it.
+    Set-Variable -Name 'ConfirmPreference' -Value 'None' -Scope Local
+
+    if (-not $targetDirPreexisted) {
+        $null = New-Item -ItemType Directory -Path $target -Force
+    }
+    Push-Location -LiteralPath $target
 
     # ── Rollback bookkeeping ─────────────────────────────────────────────────
     # Populated as the pipeline below progresses. On failure, the catch block
@@ -146,14 +155,6 @@ Examples:
     $remoteInfo = $null
 
     try {
-        # ── RepoName resolution ────────────────────────────────────────────────
-        # Must happen after $target is resolved, and only fall back to the leaf
-        # name of the RESOLVED target — not Get-Location — so that -RepoName
-        # stays consistent with an explicitly supplied -Path.
-        if (-not $PSBoundParameters.ContainsKey('RepoName') -or [string]::IsNullOrWhiteSpace($RepoName)) {
-            $RepoName = Split-Path -Leaf $target
-        }
-
         # ── Log-level resolution ──────────────────────────────────────────────
         # -Verbose (standard PS switch) activates Debug level, which is a
         # superset of Info.  -VerboseOutput activates Info level only.
@@ -231,10 +232,6 @@ Examples:
         else {
             $Token
         }
-
-        # ShouldProcess guard — provides -WhatIf and -Confirm support
-        $operation = "Initialise Git repository '$RepoName' at $target with remote $Provider"
-        if (-not $PSCmdlet.ShouldProcess($target, $operation)) { return }
 
         # Local setup via splatting
         $repoParams = @{

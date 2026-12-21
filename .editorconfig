@@ -1,0 +1,28 @@
+# EditorConfig — https://editorconfig.org
+# Single source of truth for encoding, line endings and indentation.
+# The build (build/build.settings.psd1 -> Encoding) and the Meta tests
+# enforce the same encoding rules.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# Windows PowerShell 5.1 reads BOM-less files as the ANSI code page, so every
+# PowerShell file carries a UTF-8 BOM.
+[*.{ps1,psm1,psd1,ps1xml}]
+charset = utf-8-bom
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+# Git hooks run under Git for Windows' sh: LF and no BOM, or the shebang breaks.
+[.githooks/*]
+end_of_line = lf

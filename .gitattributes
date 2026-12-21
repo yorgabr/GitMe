@@ -1,0 +1,15 @@
+# Normalise text to LF inside the repository; Git converts line endings on
+# checkout according to core.autocrlf / core.eol. Encoding rules live in
+# .editorconfig.
+* text=auto
+
+# Hooks are executed by sh and must keep LF everywhere.
+.githooks/* text eol=lf
+*.sh text eol=lf
+
+# Binary artefacts.
+*.exe binary
+*.ico binary
+*.nupkg binary
+*.png binary
+*.zip binary

@@ -76,7 +76,9 @@ BeforeAll {
         }
     )
 
-    # Returns what is missing from one section of a command's help.
+    # Returns what is missing from one section of a command's help, as
+    # Get-Help shows it. Written for StrictMode: help objects only carry the
+    # properties of the sections that exist.
     function Get-HelpGap {
         param(
             [Parameter(Mandatory)][string]$Name,
@@ -87,18 +89,25 @@ BeforeAll {
         switch ($Section) {
             'Synopsis' {
                 # Without comment-based help, Get-Help puts the syntax line here.
-                if ([string]::IsNullOrWhiteSpace($help.Synopsis) -or $help.Synopsis.Trim() -like "$Name *") {
+                if ([string]::IsNullOrWhiteSpace($help.Synopsis) -or $help.Synopsis -match '<CommonParameters>') {
                     'no .SYNOPSIS'
                 }
             }
             'Description' {
-                $text = @($help.description | ForEach-Object { $_.Text }) -join ''
+                $text = ''
+                if ($help.PSObject.Properties['description']) {
+                    $text = ($help.description | Out-String).Trim()
+                }
                 if ([string]::IsNullOrWhiteSpace($text)) {
                     'no .DESCRIPTION'
                 }
             }
             'Example' {
-                if (-not $help.PSObject.Properties['examples'] -or @($help.examples.example).Count -eq 0) {
+                $count = 0
+                if ($help.PSObject.Properties['examples'] -and $help.examples.PSObject.Properties['example']) {
+                    $count = @($help.examples.example).Count
+                }
+                if ($count -eq 0) {
                     'no .EXAMPLE'
                 }
             }
@@ -108,7 +117,10 @@ BeforeAll {
                     $parameters = @($help.parameters.parameter)
                 }
                 foreach ($parameter in $parameters) {
-                    $text = @($parameter.description | ForEach-Object { $_.Text }) -join ''
+                    $text = ''
+                    if ($parameter.PSObject.Properties['description']) {
+                        $text = ($parameter.description | Out-String).Trim()
+                    }
                     if ([string]::IsNullOrWhiteSpace($text)) {
                         "no .PARAMETER $($parameter.name)"
                     }

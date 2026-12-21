@@ -104,7 +104,7 @@ Describe 'Invoke-Gitme end to end' -Tag 'Integration' {
         Invoke-GitMeTestGit -Repository $project -Arguments @('remote') | Should -BeNullOrEmpty
     }
 
-    It 'warns instead of failing on a second run over a clean tree' {
+    It 'leaves the history alone on a second run' {
         $project = New-ProjectFolder -Name 'rerun'
         $first = Invoke-GitMeConsoleCapture -ScriptBlock { Invoke-Gitme -Path $project -PackVersion '1.0.0' @Identity }
         $first.Exception | Should -BeNullOrEmpty
@@ -112,7 +112,7 @@ Describe 'Invoke-Gitme end to end' -Tag 'Integration' {
         $second = Invoke-GitMeConsoleCapture -ScriptBlock { Invoke-Gitme -Path $project -PackVersion '1.0.0' @Identity }
 
         $second.Exception | Should -BeNullOrEmpty
-        $second.Out | Should -Match 'Nothing to commit or commit failed'
+        $second.Out | Should -Match 'skipping the initial commit'
         $second.Out | Should -Match 'Tag v1\.0\.0 already exists'
         Invoke-GitMeTestGit -Repository $project -Arguments @('rev-list', '--count', 'HEAD') | Should -BeExactly '1'
     }

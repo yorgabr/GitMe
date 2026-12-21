@@ -7,6 +7,10 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
     BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
+        # A new repository: HEAD does not resolve yet.
+        Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -ExitCode 1 } -ParameterFilter {
+            $Arguments[0] -eq 'rev-parse'
+        }
     }
 
     BeforeEach {
@@ -25,7 +29,7 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
             { InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '0.1.0' } } |
                 Should -Throw -ExpectedMessage '*is empty. Add at least one file*'
 
-            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[0] -in 'add', 'commit' }
         }
 
         It 'does not count the .git folder as content' {
@@ -83,6 +87,19 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
 
             Should -Invoke -CommandName Write-GitMeLog -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
                 $Level -eq 'Warn' -and $Message -like 'Nothing to commit or commit failed*'
+            }
+        }
+
+        It 'stages and commits nothing when the repository already has commits (R06)' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'abc123' } -ParameterFilter {
+                $Arguments[0] -eq 'rev-parse'
+            }
+
+            InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '1.0.0' }
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[0] -in 'add', 'commit' }
+            Should -Invoke -CommandName Write-GitMeLog -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
+                $Level -eq 'Warn' -and $Message -like '*skipping the initial commit*'
             }
         }
 

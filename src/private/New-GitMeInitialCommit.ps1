@@ -8,6 +8,14 @@
     )
     if (-not $PSCmdlet.ShouldProcess($RepoName, 'Create initial git commit')) { return }
 
+    # A repository with history keeps it as it is: 'git add .' plus an
+    # "initial commit" would sweep any work in progress into it.
+    $head = Invoke-GitMeNative @('rev-parse', '--verify', '--quiet', 'HEAD')
+    if ($head.ExitCode -eq 0) {
+        Write-GitMeLog -Level Warn -Message 'The repository already has commits: skipping the initial commit (nothing was staged or committed).'
+        return
+    }
+
     # ── Guard: abort if the working directory contains no files to commit ─────
     # git add returns exit code 128 on a completely empty tree.  Rather than
     # letting a cryptic native error surface, we detect the condition early and

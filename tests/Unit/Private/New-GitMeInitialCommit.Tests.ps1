@@ -7,6 +7,10 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
     BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
+        # A new repository: HEAD does not resolve yet.
+        Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -ExitCode 1 } -ParameterFilter {
+            $Arguments[0] -eq 'rev-parse'
+        }
     }
 
     BeforeEach {
@@ -25,7 +29,7 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
             { InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '0.1.0' } } |
                 Should -Throw -ExpectedMessage '*is empty. Add at least one file*'
 
-            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[0] -in 'add', 'commit' }
         }
 
         It 'does not count the .git folder as content' {
@@ -74,15 +78,25 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[0] -eq 'commit' }
         }
 
-        It 'only warns when git commit fails (current behaviour, see R05)' {
+        It 'throws with the git output when git commit fails (R05)' {
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'Author identity unknown' -ExitCode 128 } -ParameterFilter {
                 $Arguments[0] -eq 'commit'
             }
 
-            { InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '1.0.0' } } | Should -Not -Throw
+            { InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '1.0.0' } } |
+                Should -Throw -ExpectedMessage '*git commit failed (exit 128): Author identity unknown*'
+        }
 
+        It 'stages and commits nothing when the repository already has commits (R06)' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'abc123' } -ParameterFilter {
+                $Arguments[0] -eq 'rev-parse'
+            }
+
+            InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '1.0.0' }
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[0] -in 'add', 'commit' }
             Should -Invoke -CommandName Write-GitMeLog -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $Level -eq 'Warn' -and $Message -like 'Nothing to commit or commit failed*'
+                $Level -eq 'Warn' -and $Message -like '*skipping the initial commit*'
             }
         }
 

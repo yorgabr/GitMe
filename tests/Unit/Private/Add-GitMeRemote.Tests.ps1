@@ -76,19 +76,25 @@ Describe 'Add-GitMeRemote' -Tag 'Unit' {
             Should -Throw -ExpectedMessage "*Failed to update remote 'origin' URL (exit 1): fatal: permission denied*"
     }
 
-    It 'only warns when the pushes fail (current behaviour, see R05)' {
-        Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'rejected' -ExitCode 1 } -ParameterFilter {
-            $Arguments[0] -eq 'push'
+    It 'throws, and skips the tag push, when the branch push fails (R05)' {
+        Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output '! [rejected] feature-x' -ExitCode 1 } -ParameterFilter {
+            $Arguments[0] -eq 'push' -and $Arguments[1] -eq '-u'
         }
 
         { InModuleScope GitMe { Add-GitMeRemote -RemoteUrl 'https://example.invalid/x.git' -PackVersion '1.0.0' } } |
-            Should -Not -Throw
+            Should -Throw -ExpectedMessage "*git push failed for branch 'feature-x' (exit 1): ! ``[rejected``] feature-x*"
 
-        Should -Invoke -CommandName Write-GitMeLog -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-            $Level -eq 'Warn' -and $Message -eq "Failed to push branch 'feature-x'."
+        Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter {
+            ($Arguments -join ' ') -eq 'push origin v1.0.0'
         }
-        Should -Invoke -CommandName Write-GitMeLog -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-            $Level -eq 'Warn' -and $Message -eq 'Failed to push tag v1.0.0.'
+    }
+
+    It 'throws when the tag push fails (R05)' {
+        Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'tag rejected' -ExitCode 1 } -ParameterFilter {
+            ($Arguments -join ' ') -eq 'push origin v1.0.0'
         }
+
+        { InModuleScope GitMe { Add-GitMeRemote -RemoteUrl 'https://example.invalid/x.git' -PackVersion '1.0.0' } } |
+            Should -Throw -ExpectedMessage '*git push failed for tag v1.0.0 (exit 1): tag rejected*'
     }
 }

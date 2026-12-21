@@ -138,7 +138,8 @@ function New-GitMeTestGitInvoker {
         Builds a -GitInvoker script block for Get-GitMeVersionFromCommit.
 
     .PARAMETER LatestTag
-        What 'git describe' prints; empty means no tag.
+        Latest version tag; empty means none, and then 'git describe' fails
+        the way real git does (exit 128, 'fatal: No names found').
 
     .PARAMETER Log
         Lines 'git log' prints.
@@ -177,7 +178,10 @@ function New-GitMeTestGitInvoker {
             $record.Add($Arguments -join ' ')
         }
         if ($Arguments[0] -eq 'describe') {
-            return [pscustomobject]@{ Output = $tag; ExitCode = 0 }
+            if ($tag) {
+                return [pscustomobject]@{ Output = $tag; ExitCode = 0 }
+            }
+            return [pscustomobject]@{ Output = 'fatal: No names found, cannot describe anything.'; ExitCode = 128 }
         }
         if ($Arguments[0] -eq 'log') {
             return [pscustomobject]@{ Output = $lines; ExitCode = $logExit }

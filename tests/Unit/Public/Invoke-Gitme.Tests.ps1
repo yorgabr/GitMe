@@ -5,14 +5,15 @@
 
 # Orchestration tests: every collaborator is mocked, so these pin down what
 # Invoke-Gitme asks for and in which order, including its rollback.
-# Tests tagged 'Characterization' pin CURRENT behaviour that the plan changes
-# later; the finding id in the name says which fix will rewrite them.
+# A finding id in a test name (R01, R05, ...) marks the regression test of
+# that fix.
 Describe 'Invoke-Gitme' -Tag 'Unit' {
     BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog { $script:Logs.Add([pscustomobject]@{ Level = $Level; Message = $Message }) }
 
         Mock -ModuleName GitMe Test-GitMePrerequisite {}
         Mock -ModuleName GitMe Get-GitMeConfig { '' }
+        Mock -ModuleName GitMe Get-GitMeConfig { 'default@example.invalid' } -ParameterFilter { $Key -eq 'user.email' }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'fatal: No names found' -ExitCode 128 } -ParameterFilter {
             $Arguments[0] -eq 'describe'
@@ -117,12 +118,20 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             }
         }
 
-        It 'falls back to the Windows user name and no e-mail' {
+        It 'falls back to the Windows user name' {
             Invoke-Gitme -Path $script:Target
 
             Should -Invoke -CommandName New-GitMeInitialCommit -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $DevName -eq $env:USERNAME -and $DevEmail -eq ''
+                $DevName -eq $env:USERNAME -and $DevEmail -eq 'default@example.invalid'
             }
+        }
+
+        It 'throws before changing anything when no e-mail address can be found (R05)' {
+            Mock -ModuleName GitMe Get-GitMeConfig { '' } -ParameterFilter { $Key -eq 'user.email' }
+
+            { Invoke-Gitme -Path $script:Target } | Should -Throw -ExpectedMessage 'No e-mail address for the commit author*'
+
+            Should -Invoke -CommandName Initialize-GitMeRepository -ModuleName GitMe -Times 0 -Exactly
         }
 
         It '-NoLocalConfig leaves the local git configuration alone' {
@@ -262,6 +271,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         It 'stops before changing the repository' {
             Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' -WhatIf
 
+            Should -Invoke -CommandName Test-GitMePrerequisite -ModuleName GitMe -Times 0 -Exactly
             Should -Invoke -CommandName Initialize-GitMeRepository -ModuleName GitMe -Times 0 -Exactly
             Should -Invoke -CommandName New-GitMeInitialCommit -ModuleName GitMe -Times 0 -Exactly
             Should -Invoke -CommandName New-GitMeVersionTag -ModuleName GitMe -Times 0 -Exactly
@@ -269,14 +279,19 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             Should -Invoke -CommandName Add-GitMeRemote -ModuleName GitMe -Times 0 -Exactly
         }
 
-        It 'crashes on a missing target folder instead of reporting what it would do (R07)' -Tag 'Characterization' {
-            # New-Item honours -WhatIf and returns nothing, and reading
-            # .FullName from that fails under StrictMode.
+        It 'reports a missing target folder without creating it (R07)' {
             $missing = Join-Path -Path $TestDrive -ChildPath 'whatif-target'
 
-            { Invoke-Gitme -Path $missing -WhatIf } | Should -Throw -ErrorId '*PropertyNotFoundStrict*'
+            { Invoke-Gitme -Path $missing -WhatIf } | Should -Not -Throw
 
             Test-Path -LiteralPath $missing | Should -BeFalse
+            Should -Invoke -CommandName Test-GitMePrerequisite -ModuleName GitMe -Times 0 -Exactly
+        }
+
+        It 'leaves the caller location unchanged' {
+            Invoke-Gitme -Path $script:Target -WhatIf
+
+            (Get-Location).Path | Should -BeExactly $script:StartLocation
         }
     }
 
@@ -367,6 +382,17 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         }
 
         It 'removes an origin remote it added when a later step fails' {
+            # 'origin' is absent when the run starts and present afterwards.
+            $script:RemoteListCalls = 0
+            Mock -ModuleName GitMe Invoke-GitMeNative {
+                $script:RemoteListCalls++
+                if ($script:RemoteListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'origin'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
+            } -ParameterFilter { ($Arguments -join ' ') -eq 'remote' }
             Mock -ModuleName GitMe Write-GitMeLog { throw 'late failure' } -ParameterFilter { $Message -eq '=== Repository is live ===' }
 
             { Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' } | Should -Throw -ExpectedMessage 'late failure'
@@ -374,6 +400,35 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
                 ($Arguments -join ' ') -eq 'remote remove origin'
             }
+        }
+
+        It 'removes origin when the push fails after adding it (R05)' {
+            # 'origin' is absent when the run starts and present afterwards.
+            $script:RemoteListCalls = 0
+            Mock -ModuleName GitMe Invoke-GitMeNative {
+                $script:RemoteListCalls++
+                if ($script:RemoteListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'origin'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
+            } -ParameterFilter { ($Arguments -join ' ') -eq 'remote' }
+            Mock -ModuleName GitMe Add-GitMeRemote { throw "git push failed for branch 'main'" }
+
+            { Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' } | Should -Throw -ExpectedMessage '*git push failed*'
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
+                ($Arguments -join ' ') -eq 'remote remove origin'
+            }
+        }
+
+        It 'removes nothing when adding origin itself failed' {
+            Mock -ModuleName GitMe Add-GitMeRemote { throw 'git remote add failed' }
+
+            { Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' } | Should -Throw
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[1] -eq 'remove' }
         }
 
         It 'keeps an origin remote that existed before the run' {
@@ -420,6 +475,17 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         }
 
         It 'asks for manual cleanup when origin cannot be removed' {
+            # 'origin' is absent when the run starts and present afterwards.
+            $script:RemoteListCalls = 0
+            Mock -ModuleName GitMe Invoke-GitMeNative {
+                $script:RemoteListCalls++
+                if ($script:RemoteListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'origin'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
+            } -ParameterFilter { ($Arguments -join ' ') -eq 'remote' }
             Mock -ModuleName GitMe Write-GitMeLog { throw 'late failure' } -ParameterFilter { $Message -eq '=== Repository is live ===' }
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -ExitCode 1 } -ParameterFilter {
                 ($Arguments -join ' ') -eq 'remote remove origin'
@@ -469,13 +535,12 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
                 Should -Match 'remove the bare repository .* by hand'
         }
 
-        It 'loses the original error when a step before the remote fails (R01)' -Tag 'Characterization' {
+        It 'rethrows and logs the original error when a step before the remote fails (R01)' {
             Mock -ModuleName GitMe New-GitMeInitialCommit { throw 'commit exploded' }
 
-            # Matched by error id: the message is localized (pt-BR on Windows in Portuguese).
-            { Invoke-Gitme -Path $script:Target } | Should -Throw -ErrorId '*VariableIsUndefined*'
+            { Invoke-Gitme -Path $script:Target } | Should -Throw -ExpectedMessage 'commit exploded'
 
-            @($script:Logs | Where-Object Level -EQ 'Error').Count | Should -Be 0
+            ($script:Logs | Where-Object Level -EQ 'Error').Message | Should -BeLike '*: commit exploded'
         }
     }
 }

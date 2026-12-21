@@ -21,6 +21,7 @@
         Invoke-Gitme -RepoName myproject -Provider GitHub -CreateRemote -TokenSecure $secure
     #>
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+    [Alias('gitme')]
     param(
         [string]$Path = (Get-Location),
 
@@ -107,25 +108,34 @@ Examples:
         return
     }
 
-    # Resolve path — create directory if it does not exist
-    #
-    # $originalLocation and $targetDirPreexisted are captured BEFORE anything
-    # is created, purely for failure-recovery bookkeeping: if this invocation
-    # fails later on, the catch block below needs to know whether the target
-    # directory is something this run brought into existence (safe to delete
-    # wholesale) and, if the process has to step out of a deleted directory,
-    # where to land instead of a now-nonexistent path.
+    # ── Target and approval, before any side effect ──────────────────────────
+    # The path is only resolved here, never created: -WhatIf must report what
+    # would happen and change nothing, and -Confirm must ask before anything
+    # runs. $originalLocation and $targetDirPreexisted also feed the rollback
+    # below (whether the folder is this run's to delete, and where to step
+    # back to).
     $originalLocation = (Get-Location).Path
-    $targetDirPreexisted = Test-Path -LiteralPath $Path
+    $target = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    $targetDirPreexisted = Test-Path -LiteralPath $target
 
-    $target = Resolve-Path $Path -ErrorAction SilentlyContinue
-    if (-not $target) {
-        $target = (New-Item -ItemType Directory -Path $Path -Force).FullName
+    # The leaf of the RESOLVED target, not of Get-Location, so -RepoName
+    # stays consistent with an explicit -Path.
+    if (-not $PSBoundParameters.ContainsKey('RepoName') -or [string]::IsNullOrWhiteSpace($RepoName)) {
+        $RepoName = Split-Path -Path $target -Leaf
     }
-    else {
-        $target = $target.Path
+
+    $operation = "Initialise Git repository '$RepoName' at $target with remote $Provider"
+    if (-not $PSCmdlet.ShouldProcess($target, $operation)) {
+        return
     }
-    Push-Location $target
+    # Approved once, here: the steps below must not prompt again one by one.
+    # Set in this function's scope only; the helpers inherit it.
+    Set-Variable -Name 'ConfirmPreference' -Value 'None' -Scope Local
+
+    if (-not $targetDirPreexisted) {
+        $null = New-Item -ItemType Directory -Path $target -Force
+    }
+    Push-Location -LiteralPath $target
 
     # ── Rollback bookkeeping ─────────────────────────────────────────────────
     # Populated as the pipeline below progresses. On failure, the catch block
@@ -141,15 +151,11 @@ Examples:
         LocalBarePath    = $null
     }
 
-    try {
-        # ── RepoName resolution ────────────────────────────────────────────────
-        # Must happen after $target is resolved, and only fall back to the leaf
-        # name of the RESOLVED target — not Get-Location — so that -RepoName
-        # stays consistent with an explicitly supplied -Path.
-        if (-not $PSBoundParameters.ContainsKey('RepoName') -or [string]::IsNullOrWhiteSpace($RepoName)) {
-            $RepoName = Split-Path -Leaf $target
-        }
+    # Everything the catch block reads must exist before the try: under
+    # StrictMode an unset variable there would replace the original error.
+    $remoteInfo = $null
 
+    try {
         # ── Log-level resolution ──────────────────────────────────────────────
         # -Verbose (standard PS switch) activates Debug level, which is a
         # superset of Info.  -VerboseOutput activates Info level only.
@@ -184,8 +190,14 @@ Examples:
 
         Write-GitMeLog -Level Debug -Message "Resolved identity: name='$devName' email='$devEmail'"
 
+        # git refuses to commit without an author e-mail; fail before
+        # touching anything instead of halfway through.
+        if (-not $devEmail) {
+            throw "No e-mail address for the commit author: pass -UserEmail or set 'git config --global user.email'."
+        }
+
         # Version resolution — attempt to read from existing tags first
-        $describeResult = Invoke-GitMeNative @('describe', '--tags', '--abbrev=0')
+        $describeResult = Invoke-GitMeNative @('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*')
 
         Write-GitMeLog -Level Debug -Message "git describe exit=$($describeResult.ExitCode) output='$($describeResult.Output)'"
 
@@ -221,10 +233,6 @@ Examples:
         else {
             $Token
         }
-
-        # ShouldProcess guard — provides -WhatIf and -Confirm support
-        $operation = "Initialise Git repository '$RepoName' at $target with remote $Provider"
-        if (-not $PSCmdlet.ShouldProcess($target, $operation)) { return }
 
         # Local setup via splatting
         $repoParams = @{
@@ -272,7 +280,6 @@ Examples:
         }
 
         # Remote creation — triggered by -CreateRemote or implicitly for Local provider
-        $remoteInfo = $null
         if ($CreateRemote -or $Provider -eq 'Local') {
             Write-GitMeLog -Level Debug -Message "Remote creation requested — Provider='$Provider'"
 
@@ -347,9 +354,12 @@ Examples:
             # it was found.
             $originExistedBeforeThisRun = (Invoke-GitMeNative @('remote')).Output -contains 'origin'
 
-            Add-GitMeRemote -RemoteUrl $remoteInfo.CloneUrl -PackVersion $PackVersion
-
+            # Flagged before the call: Add-GitMeRemote can add 'origin' and
+            # then fail to push. The catch block checks that 'origin' really
+            # exists before removing it.
             if (-not $originExistedBeforeThisRun) { $rollbackState.RemoteAdded = $true }
+
+            Add-GitMeRemote -RemoteUrl $remoteInfo.CloneUrl -PackVersion $PackVersion
 
             Write-GitMeLog -Level Success -Message '=== Repository is live ==='
         }
@@ -389,7 +399,7 @@ Examples:
             else { $manual.Add("delete the tag '$($rollbackState.TagName)' by hand (git tag -d $($rollbackState.TagName))") }
         }
 
-        if ($rollbackState.RemoteAdded) {
+        if ($rollbackState.RemoteAdded -and ((Invoke-GitMeNative @('remote')).Output -contains 'origin')) {
             $rm = Invoke-GitMeNative @('remote', 'remove', 'origin')
             if ($rm.ExitCode -eq 0) { $undone.Add("removed the local remote 'origin'") }
             else { $manual.Add("remove the local remote 'origin' by hand (git remote remove origin)") }

@@ -95,15 +95,12 @@ Import-Module GitMe -Force -ErrorAction Stop
 $loadedVersion = (Get-Module -Name GitMe).Version
 Write-Host "GitMe $loadedVersion loaded successfully." -ForegroundColor Green
 
-# Verify or manually register the alias.
-# In some PS 5.1 hosts the alias from Export-ModuleMember is not visible in
-# the global scope until the next session; Set-Alias ensures it works now.
-if (-not (Get-Alias -Name gitme -ErrorAction SilentlyContinue)) {
-    Set-Alias -Name gitme -Value Invoke-Gitme -Scope Global
-    Write-Host "Alias 'gitme' registered manually for this session." -ForegroundColor Yellow
+# The module exports the gitme alias itself ([Alias()] on Invoke-Gitme).
+if (Get-Alias -Name gitme -ErrorAction SilentlyContinue) {
+    Write-Host "Alias 'gitme' is available." -ForegroundColor Green
 }
 else {
-    Write-Host "Alias 'gitme' is available." -ForegroundColor Green
+    Write-Host "Alias 'gitme' is not visible yet; open a new PowerShell session." -ForegroundColor Yellow
 }
 
 # ---------------------------------------------------------------------------

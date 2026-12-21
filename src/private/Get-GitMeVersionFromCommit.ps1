@@ -16,10 +16,15 @@
     #---
     # Get latest tag
     #---
-    $describeArgs = @('describe', '--tags', '--abbrev=0')
+    # Only version tags count. Without any, git exits 128 and prints
+    # 'fatal: No names found': that text must never become the log range.
+    $describeArgs = @('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*')
     $latestTagResult = & $GitInvoker $describeArgs
 
-    $latestTag = $latestTagResult.Output
+    $latestTag = ''
+    if ($latestTagResult.ExitCode -eq 0 -and $latestTagResult.Output) {
+        $latestTag = (@($latestTagResult.Output)[0] -as [string]).Trim()
+    }
 
     $range = if ($latestTag) { "$latestTag..HEAD" } else { 'HEAD' }
 

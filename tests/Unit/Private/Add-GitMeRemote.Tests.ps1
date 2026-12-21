@@ -4,7 +4,7 @@
 }
 
 Describe 'Add-GitMeRemote' -Tag 'Unit' {
-    BeforeEach {
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'feature-x' } -ParameterFilter {

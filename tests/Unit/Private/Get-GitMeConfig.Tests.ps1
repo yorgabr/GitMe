@@ -4,7 +4,7 @@
 }
 
 Describe 'Get-GitMeConfig' -Tag 'Unit' {
-    BeforeEach {
+    BeforeAll {
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output @('First Last', 'ignored second line') }
     }
 

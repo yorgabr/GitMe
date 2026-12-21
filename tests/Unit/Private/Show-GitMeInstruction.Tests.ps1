@@ -4,8 +4,7 @@
 }
 
 Describe 'Show-GitMeInstruction' -Tag 'Unit' {
-    BeforeEach {
-        $script:Messages = [System.Collections.Generic.List[string]]::new()
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog { $script:Messages.Add($Message) }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'Dev Name' } -ParameterFilter {
@@ -14,6 +13,10 @@ Describe 'Show-GitMeInstruction' -Tag 'Unit' {
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'dev@example.invalid' } -ParameterFilter {
             ($Arguments -join ' ') -eq 'config user.email'
         }
+    }
+
+    BeforeEach {
+        $script:Messages = [System.Collections.Generic.List[string]]::new()
     }
 
     It 'prints a lowercase https://<Domain> URL for <Provider> (StrictMode-safe)' -ForEach @(

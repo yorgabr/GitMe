@@ -4,10 +4,12 @@
 }
 
 Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
-    BeforeEach {
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
+    }
 
+    BeforeEach {
         # The function stages the current location, as Invoke-Gitme leaves it.
         $script:WorkDir = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $script:WorkDir -Force

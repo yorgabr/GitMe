@@ -47,8 +47,10 @@ function Get-ConventionalCommitViolation {
         "type '$type' is not one of: $($allowedTypes -join ', ')"
     }
 
+    # PowerShell's -match ignores case; the rules are lowercase-only, so every
+    # pattern check here must be case-sensitive (-cnotmatch).
     $scopeGroup = $match.Groups['scope']
-    if ($scopeGroup.Success -and $scopeGroup.Value -notmatch $commitRules.ScopePattern) {
+    if ($scopeGroup.Success -and $scopeGroup.Value -cnotmatch $commitRules.ScopePattern) {
         "scope '$($scopeGroup.Value)' must be lowercase words separated by '-', '.' or '/'"
     }
 }

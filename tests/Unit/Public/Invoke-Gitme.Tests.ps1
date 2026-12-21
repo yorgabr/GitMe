@@ -376,6 +376,17 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         }
 
         It 'removes an origin remote it added when a later step fails' {
+            # 'origin' is absent when the run starts and present afterwards.
+            $script:RemoteListCalls = 0
+            Mock -ModuleName GitMe Invoke-GitMeNative {
+                $script:RemoteListCalls++
+                if ($script:RemoteListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'origin'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
+            } -ParameterFilter { ($Arguments -join ' ') -eq 'remote' }
             Mock -ModuleName GitMe Write-GitMeLog { throw 'late failure' } -ParameterFilter { $Message -eq '=== Repository is live ===' }
 
             { Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' } | Should -Throw -ExpectedMessage 'late failure'
@@ -383,6 +394,35 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
                 ($Arguments -join ' ') -eq 'remote remove origin'
             }
+        }
+
+        It 'removes origin when the push fails after adding it (R05)' {
+            # 'origin' is absent when the run starts and present afterwards.
+            $script:RemoteListCalls = 0
+            Mock -ModuleName GitMe Invoke-GitMeNative {
+                $script:RemoteListCalls++
+                if ($script:RemoteListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'origin'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
+            } -ParameterFilter { ($Arguments -join ' ') -eq 'remote' }
+            Mock -ModuleName GitMe Add-GitMeRemote { throw "git push failed for branch 'main'" }
+
+            { Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' } | Should -Throw -ExpectedMessage '*git push failed*'
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
+                ($Arguments -join ' ') -eq 'remote remove origin'
+            }
+        }
+
+        It 'removes nothing when adding origin itself failed' {
+            Mock -ModuleName GitMe Add-GitMeRemote { throw 'git remote add failed' }
+
+            { Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' } | Should -Throw
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[1] -eq 'remove' }
         }
 
         It 'keeps an origin remote that existed before the run' {
@@ -429,6 +469,17 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         }
 
         It 'asks for manual cleanup when origin cannot be removed' {
+            # 'origin' is absent when the run starts and present afterwards.
+            $script:RemoteListCalls = 0
+            Mock -ModuleName GitMe Invoke-GitMeNative {
+                $script:RemoteListCalls++
+                if ($script:RemoteListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'origin'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
+            } -ParameterFilter { ($Arguments -join ' ') -eq 'remote' }
             Mock -ModuleName GitMe Write-GitMeLog { throw 'late failure' } -ParameterFilter { $Message -eq '=== Repository is live ===' }
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -ExitCode 1 } -ParameterFilter {
                 ($Arguments -join ' ') -eq 'remote remove origin'

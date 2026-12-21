@@ -356,9 +356,12 @@ Examples:
             # it was found.
             $originExistedBeforeThisRun = (Invoke-GitMeNative @('remote')).Output -contains 'origin'
 
-            Add-GitMeRemote -RemoteUrl $remoteInfo.CloneUrl -PackVersion $PackVersion
-
+            # Flagged before the call: Add-GitMeRemote can add 'origin' and
+            # then fail to push. The catch block checks that 'origin' really
+            # exists before removing it.
             if (-not $originExistedBeforeThisRun) { $rollbackState.RemoteAdded = $true }
+
+            Add-GitMeRemote -RemoteUrl $remoteInfo.CloneUrl -PackVersion $PackVersion
 
             Write-GitMeLog -Level Success -Message '=== Repository is live ==='
         }
@@ -398,7 +401,7 @@ Examples:
             else { $manual.Add("delete the tag '$($rollbackState.TagName)' by hand (git tag -d $($rollbackState.TagName))") }
         }
 
-        if ($rollbackState.RemoteAdded) {
+        if ($rollbackState.RemoteAdded -and ((Invoke-GitMeNative @('remote')).Output -contains 'origin')) {
             $rm = Invoke-GitMeNative @('remote', 'remove', 'origin')
             if ($rm.ExitCode -eq 0) { $undone.Add("removed the local remote 'origin'") }
             else { $manual.Add("remove the local remote 'origin' by hand (git remote remove origin)") }

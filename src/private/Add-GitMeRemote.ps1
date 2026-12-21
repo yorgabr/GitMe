@@ -30,12 +30,20 @@
     $branch = if ($branchResult.ExitCode -eq 0 -and $branchResult.Output) { $branchResult.Output } else { 'main' }
 
     Write-GitMeLog -Level Info -Message "Pushing branch '$branch'..."
+    # A failed push is an error: the remote does not hold the repository,
+    # so the run must not end with "Repository is live".
     $pushBranch = Invoke-GitMeNative @('push', '-u', 'origin', $branch)
-    if ($pushBranch.ExitCode -eq 0) { Write-GitMeLog -Level Success -Message "Branch '$branch' pushed." }
-    else { Write-GitMeLog -Level Warn -Message "Failed to push branch '$branch'." }
+    if ($pushBranch.ExitCode -ne 0) {
+        $detail = ($pushBranch.Output -join ' ').Trim()
+        throw "git push failed for branch '$branch' (exit $($pushBranch.ExitCode))$(if ($detail) { ": $detail" })"
+    }
+    Write-GitMeLog -Level Success -Message "Branch '$branch' pushed."
 
     Write-GitMeLog -Level Info -Message "Pushing tag v$PackVersion..."
     $pushTag = Invoke-GitMeNative @('push', 'origin', "v$PackVersion")
-    if ($pushTag.ExitCode -eq 0) { Write-GitMeLog -Level Success -Message "Tag v$PackVersion pushed." }
-    else { Write-GitMeLog -Level Warn -Message "Failed to push tag v$PackVersion." }
+    if ($pushTag.ExitCode -ne 0) {
+        $detail = ($pushTag.Output -join ' ').Trim()
+        throw "git push failed for tag v$PackVersion (exit $($pushTag.ExitCode))$(if ($detail) { ": $detail" })"
+    }
+    Write-GitMeLog -Level Success -Message "Tag v$PackVersion pushed."
 }

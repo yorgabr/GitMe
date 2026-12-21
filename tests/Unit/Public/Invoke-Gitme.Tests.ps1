@@ -469,13 +469,12 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
                 Should -Match 'remove the bare repository .* by hand'
         }
 
-        It 'loses the original error when a step before the remote fails (R01)' -Tag 'Characterization' {
+        It 'rethrows and logs the original error when a step before the remote fails (R01)' {
             Mock -ModuleName GitMe New-GitMeInitialCommit { throw 'commit exploded' }
 
-            # Matched by error id: the message is localized (pt-BR on Windows in Portuguese).
-            { Invoke-Gitme -Path $script:Target } | Should -Throw -ErrorId '*VariableIsUndefined*'
+            { Invoke-Gitme -Path $script:Target } | Should -Throw -ExpectedMessage 'commit exploded'
 
-            @($script:Logs | Where-Object Level -EQ 'Error').Count | Should -Be 0
+            ($script:Logs | Where-Object Level -EQ 'Error').Message | Should -BeLike '*: commit exploded'
         }
     }
 }

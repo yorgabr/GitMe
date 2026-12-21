@@ -141,6 +141,10 @@ Examples:
         LocalBarePath    = $null
     }
 
+    # Everything the catch block reads must exist before the try: under
+    # StrictMode an unset variable there would replace the original error.
+    $remoteInfo = $null
+
     try {
         # ── RepoName resolution ────────────────────────────────────────────────
         # Must happen after $target is resolved, and only fall back to the leaf
@@ -272,7 +276,6 @@ Examples:
         }
 
         # Remote creation — triggered by -CreateRemote or implicitly for Local provider
-        $remoteInfo = $null
         if ($CreateRemote -or $Provider -eq 'Local') {
             Write-GitMeLog -Level Debug -Message "Remote creation requested — Provider='$Provider'"
 

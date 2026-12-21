@@ -244,6 +244,18 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         }
     }
 
+    Context 'Log level' {
+        It 'is <Expected> with <Switches>' -ForEach @(
+            @{ Switches = 'no switch'; Splat = @{}; Expected = 'Quiet' }
+            @{ Switches = '-VerboseOutput'; Splat = @{ VerboseOutput = $true }; Expected = 'Info' }
+            @{ Switches = '-Verbose'; Splat = @{ Verbose = $true }; Expected = 'Debug' }
+        ) {
+            Invoke-Gitme -Path $script:Target @Splat 4>$null
+
+            InModuleScope GitMe { $script:GitMeLogLevel } | Should -BeExactly $Expected
+        }
+    }
+
     Context '-WhatIf' {
         It 'stops before changing the repository' {
             Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' -WhatIf
@@ -303,7 +315,12 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             $script:TagListCalls = 0
             Mock -ModuleName GitMe Invoke-GitMeNative {
                 $script:TagListCalls++
-                if ($script:TagListCalls -gt 1) { New-GitMeNativeResult -Output 'v0.1.0' } else { New-GitMeNativeResult }
+                if ($script:TagListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'v0.1.0'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
             } -ParameterFilter { $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-l' }
             Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }
 
@@ -329,7 +346,12 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             $script:TagListCalls = 0
             Mock -ModuleName GitMe Invoke-GitMeNative {
                 $script:TagListCalls++
-                if ($script:TagListCalls -gt 1) { New-GitMeNativeResult -Output 'v0.1.0' } else { New-GitMeNativeResult }
+                if ($script:TagListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'v0.1.0'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
             } -ParameterFilter { $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-l' }
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -ExitCode 1 } -ParameterFilter {
                 $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-d'
@@ -393,6 +415,56 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
 
             ($script:Logs | Where-Object Level -EQ 'Error').Message |
                 Should -BeLike "Invoke-Gitme failed for 'repo' at '*': push exploded"
+        }
+
+        It 'asks for manual cleanup when origin cannot be removed' {
+            Mock -ModuleName GitMe Write-GitMeLog { throw 'late failure' } -ParameterFilter { $Message -eq '=== Repository is live ===' }
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -ExitCode 1 } -ParameterFilter {
+                ($Arguments -join ' ') -eq 'remote remove origin'
+            }
+
+            { Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' } | Should -Throw
+
+            ($script:Logs | Where-Object Level -EQ 'Warn').Message -join "`n" |
+                Should -Match "remove the local remote 'origin' by hand"
+        }
+
+        It 'asks for manual cleanup when the folder it created cannot be deleted' {
+            $missing = Join-Path -Path $TestDrive -ChildPath 'undeletable-folder'
+            Mock -ModuleName GitMe Remove-Item {}
+            Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }
+
+            { Invoke-Gitme -Path $missing -CreateRemote -Token 'fake-token' } | Should -Throw
+
+            ($script:Logs | Where-Object Level -EQ 'Warn').Message -join "`n" |
+                Should -Match 'remove the directory .* by hand'
+        }
+
+        It 'asks for manual cleanup when the .git folder it created cannot be deleted' {
+            Mock -ModuleName GitMe Initialize-GitMeRepository { $null = New-Item -ItemType Directory -Path '.git' }
+            Mock -ModuleName GitMe Remove-Item {}
+            Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }
+
+            { Invoke-Gitme -Path $script:Target -CreateRemote -Token 'fake-token' } | Should -Throw
+
+            ($script:Logs | Where-Object Level -EQ 'Warn').Message -join "`n" |
+                Should -Match "remove the '\.git' folder in .* by hand"
+        }
+
+        It 'asks for manual cleanup when the bare repository it created cannot be deleted' {
+            $remote = Join-Path -Path $TestDrive -ChildPath 'undeletable-remotes'
+            $bare = Join-Path -Path $remote -ChildPath 'repo.git'
+            Mock -ModuleName GitMe New-LocalRepository {
+                $null = New-Item -ItemType Directory -Path $bare -Force
+                [pscustomobject]@{ CloneUrl = 'file:///unused'; HtmlUrl = $bare; Provider = 'Local' }
+            }
+            Mock -ModuleName GitMe Remove-Item {}
+            Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }
+
+            { Invoke-Gitme -Path $script:Target -Provider Local -RemotePath $remote -RepoName 'repo' } | Should -Throw
+
+            ($script:Logs | Where-Object Level -EQ 'Warn').Message -join "`n" |
+                Should -Match 'remove the bare repository .* by hand'
         }
 
         It 'loses the original error when a step before the remote fails (R01)' -Tag 'Characterization' {

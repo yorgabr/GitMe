@@ -96,7 +96,10 @@ function New-GitMeHttpErrorRecord {
 
     $carrier = [System.Exception]::new("HTTP $StatusCode")
     $carrier | Add-Member -MemberType NoteProperty -Name 'Response' -Value ([pscustomobject]@{ StatusCode = $StatusCode }) -Force
-    $exception = if ($OnInnerException) { [System.Exception]::new('Request failed', $carrier) } else { $carrier }
+    $exception = $carrier
+    if ($OnInnerException) {
+        $exception = [System.Exception]::new('Request failed', $carrier)
+    }
 
     [System.Management.Automation.ErrorRecord]::new(
         $exception,

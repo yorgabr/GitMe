@@ -100,7 +100,7 @@ GitMe registers an argument completer for the `Provider` and `ApiBaseUrl` parame
 
 The module is organised into small, single-purpose functions stored under `src/private` and `src/public`. The public surface consists of `Invoke-Gitme` and `Get-GitmeTabCompletion`. Everything else is an implementation detail that you can inspect, test, and mock. The native Git wrapper, `Invoke-GitMeNative`, is the secret to PowerShell 5.1 compatibility. It temporarily relaxes the error-action preference around every Git call, captures stderr as plain strings, and restores the caller's preference in a `finally` block. This eliminates the infamous `NativeCommandError` that would otherwise terminate the script whenever Git prints a hint to stderr. Every other function that shells out to `git` — including `Get-GitMeConfig` — routes through this same wrapper, so the workaround exists in exactly one place.
 
-The build pipeline is driven by Invoke-Build. Running `.\build.ps1` from the repository root first vendors the pinned build dependencies into `.tools\` (no administrator rights needed), then runs the format check, linting, security analysis, tests and packaging in a single dependency chain; CI runs the very same script. The pipeline enforces a minimum code coverage, set by `Test.CoverageThreshold` in `build\build.settings.psd1` (currently **80%**); any pull request that drops below that threshold fails the build. The Conventional Commits SemVer bump logic used by `-AutoBump` and by the release pipeline lives in a single place, `src\private\Get-GitMeVersionFromCommit.ps1`; `build\version.ps1` dot-sources it rather than keeping its own copy.
+The build pipeline is driven by Invoke-Build. Running `.\build.ps1` from the repository root first vendors the pinned build dependencies into `.tools\` (no administrator rights needed), then runs the format check, linting, security analysis, tests and packaging in a single dependency chain; CI runs the very same script. The pipeline enforces a minimum code coverage, set by `Test.CoverageThreshold` in `build\build.settings.psd1`; any pull request that drops below that threshold fails the build. The Conventional Commits SemVer bump logic used by `-AutoBump` and by the release pipeline lives in a single place, `src\private\Get-GitMeVersionFromCommit.ps1`; `build\version.ps1` dot-sources it rather than keeping its own copy.
 
 ## Requirements
 
@@ -120,7 +120,7 @@ GitMe/
 ├── src/
 │   ├── private/        # Internal helper functions (not exported)
 │   └── public/         # Invoke-Gitme, Get-GitmeTabCompletion
-├── tests/              # Pester 5 test suite
+├── tests/              # Pester 6 test suite
 ├── .editorconfig       # Encoding, line-ending and indentation rules
 ├── build.ps1           # Build entry point for developers and CI
 ├── gitme.build.ps1     # Invoke-Build script (loads build/tasks)

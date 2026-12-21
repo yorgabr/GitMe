@@ -23,14 +23,14 @@
 
     Quality      = @{
         # Folders and files covered by Format, FormatCheck, Analyze and Security.
-        Paths           = @('src', 'build', 'build.ps1', 'gitme.build.ps1')
+        Paths           = @('src', 'build', 'tests', 'build.ps1', 'gitme.build.ps1')
         # Applied to the shipped module only: build scripts call Invoke-Build
         # and Pester commands that the Windows PowerShell 5.1 profile lacks.
         ModuleOnlyRules = @('PSUseCompatibleCommands', 'PSUseCompatibleTypes')
     }
 
     Test         = @{
-        CoverageThreshold = 80
+        CoverageThreshold = 85
         CoverageFormat    = 'JaCoCo'
         ResultFormat      = 'NUnitXml'
         Verbosity         = 'Detailed'

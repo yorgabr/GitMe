@@ -30,7 +30,7 @@ jobs:
       - name: Format check
         shell: powershell
         run: |
-          .\build.ps1 -Task Format
+          .\build.ps1 -Task FormatCheck
 
       - name: Lint (PSScriptAnalyzer)
         shell: powershell

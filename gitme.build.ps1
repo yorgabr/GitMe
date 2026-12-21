@@ -1,14 +1,26 @@
 ﻿#Requires -Version 5.1
-#Requires -Modules @{ModuleName='InvokeBuild';ModuleVersion='5.0.0'}
 <#
 .SYNOPSIS
-    Entry-point build script for GitMe.
-    Invoke with: Invoke-Build
-#>
-param(
-    [string]$Configuration = 'Release',
-    [string]$Repository    = 'PSGallery'
-)
+    Invoke-Build script for GitMe.
 
-# Delegate to the task file
-. $PSScriptRoot\build\build.tasks.ps1 @PSBoundParameters
+.DESCRIPTION
+    Run it through .\build.ps1, which vendors the pinned dependencies first.
+    Tasks live in build\tasks\*.Tasks.ps1, shared helpers in
+    build\lib\Build.Helpers.ps1, and every path and threshold comes from
+    build\build.settings.psd1.
+
+.EXAMPLE
+    .\build.ps1 -Task Test
+#>
+
+Set-StrictMode -Version Latest
+
+. (Join-Path -Path $BuildRoot -ChildPath 'build\lib\Build.Helpers.ps1')
+
+$taskFolder = Join-Path -Path $BuildRoot -ChildPath 'build\tasks'
+foreach ($taskFile in (Get-ChildItem -LiteralPath $taskFolder -Filter '*.Tasks.ps1' -File | Sort-Object -Property Name)) {
+    . $taskFile.FullName
+}
+
+# Synopsis: Full chain used locally and by CI. It never rewrites files: run Format for that.
+task . Clean, FormatCheck, Analyze, Security, Test, Package

@@ -27,30 +27,25 @@ jobs:
         run: |
           $PSVersionTable | Format-Table -AutoSize
 
-      - name: Install dependencies
-        shell: powershell
-        run: |
-          & .\build\dependencies.ps1
-
       - name: Format check
         shell: powershell
         run: |
-          Invoke-Build Format
+          .\build.ps1 -Task Format
 
       - name: Lint (PSScriptAnalyzer)
         shell: powershell
         run: |
-          Invoke-Build Analyze
+          .\build.ps1 -Task Analyze
 
       - name: Security scan
         shell: powershell
         run: |
-          Invoke-Build Security
+          .\build.ps1 -Task Security
 
       - name: Test with Pester
         shell: powershell
         run: |
-          Invoke-Build Test
+          .\build.ps1 -Task Test
 
       - name: Upload coverage
         uses: codecov/codecov-action@v4
@@ -98,15 +93,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install dependencies
-        shell: powershell
-        run: |
-          & .\build\dependencies.ps1
-
       - name: Build & Package
         shell: powershell
         run: |
-          Invoke-Build Package
+          .\build.ps1 -Task Package
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -136,12 +126,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install dependencies
-        shell: powershell
-        run: |
-          & .\build\dependencies.ps1
-
       - name: Publish to PSGallery
         shell: powershell
         run: |
-          Invoke-Build Publish -NuGetApiKey ${{ secrets.PSGALLERY_API_KEY }}
+          .\build.ps1 -Task Publish
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}

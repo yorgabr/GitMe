@@ -217,7 +217,7 @@ Describe 'Help of public commands' -Tag 'Meta' {
 }
 
 Describe 'Single sources of truth' -Tag 'Meta' {
-    It 'repeats the module version nowhere in src but the manifest (pending R09)' -Skip {
+    It 'repeats the module version nowhere in src but the manifest (R09)' {
         $literal = "'$($script:Manifest.ModuleVersion)'"
         $offenders = @(
             Get-ChildItem -LiteralPath $script:Source -File -Recurse |

@@ -12,7 +12,8 @@ if ($tls13) {
     [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls13
 }
 
-$script:GitMeVersion = '1.0.0'
+# The manifest is the single source of the version: read it, never repeat it.
+$script:GitMeVersion = (Import-PowerShellDataFile -Path (Join-Path -Path $PSScriptRoot -ChildPath 'GitMe.psd1')).ModuleVersion
 $script:GitMeLogLevel = 'Info'
 
 # ── Load private helpers first, then public functions ────────────────────────

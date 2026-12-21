@@ -1,4 +1,4 @@
-﻿# Contributing to GitMe
+# Contributing to GitMe
 
 Thank you for considering a contribution to GitMe. This document exists so that anyone, even if you have never submitted a pull request before, can move from an idea to a merged change with confidence. Read it once, keep it open while you work, and do not hesitate to ask questions in an issue if anything feels unclear.
 

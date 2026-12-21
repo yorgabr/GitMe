@@ -1,4 +1,4 @@
-﻿# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.9.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.9.0.schema.json
 PackageIdentifier: YorgaBabuscan.GitMe
 PackageVersion: {{VERSION}}
 PackageLocale: en-US

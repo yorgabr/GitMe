@@ -1,4 +1,4 @@
-﻿# GitMe
+# GitMe
 
 [![CI/CD](https://github.com/yorgabr/GitMe/actions/workflows/ci.yml/badge.svg)](https://github.com/yorgabr/GitMe/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/yorgabr/GitMe/branch/main/graph/badge.svg)](https://codecov.io/gh/yorgabr/GitMe)

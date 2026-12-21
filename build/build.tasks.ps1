@@ -27,7 +27,7 @@ task Clean {
 # Formats only .ps1 and .psm1 files (NOT .psd1) using the full formatting ruleset.
 # Formatting .psd1 files triggers a known PSScriptAnalyzer bug with nested hashtables.
 task Format {
-    $settings = Join-Path $PSScriptRoot 'pssa-settings.psd1'
+    $settings = Join-Path $ProjectRoot 'PSScriptAnalyzerSettings.psd1'
     $files = Get-ChildItem -Path $SrcRoot -Include '*.ps1', '*.psm1' -Recurse
     foreach ($file in $files) {
         $content   = Get-Content -Raw -Path $file.FullName
@@ -43,7 +43,7 @@ task Format {
 # Uses a lint-only settings file (no formatting rules) and targets only .ps1/.psm1
 # files explicitly, avoiding the PSScriptAnalyzer enumeration bug on .psd1 files.
 task Analyze {
-    $settings = Join-Path $PSScriptRoot 'pssa-lint.psd1'
+    $settings = Join-Path $ProjectRoot 'PSScriptAnalyzerSettings.psd1'
 
     # Collect .ps1 and .psm1 files explicitly instead of passing the directory,
     # so PSScriptAnalyzer never attempts to parse .psd1 manifest files.

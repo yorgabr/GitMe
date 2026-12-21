@@ -5,6 +5,17 @@
 
 Describe 'New-RemoteRepository' -Tag 'Unit' {
     BeforeAll {
+        # The JSON body is sent as UTF-8 bytes (R13).
+        function ConvertFrom-GitMeTestBody {
+            param([AllowNull()][object]$Body)
+            if ($Body -is [byte[]]) {
+                return [System.Text.Encoding]::UTF8.GetString($Body)
+            }
+            [string]$Body
+        }
+    }
+
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
     }
 
@@ -27,7 +38,7 @@ Describe 'New-RemoteRepository' -Tag 'Unit' {
             Should -Invoke -CommandName Invoke-RestMethod -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
                 $Method -eq 'Post' -and [string]$Uri -eq 'https://api.github.com/user/repos' -and
                 $Headers.Authorization -eq 'Bearer fake-token' -and
-                $Body -match '"name":\s*"repo"' -and $Body -match '"private":\s*false'
+                (ConvertFrom-GitMeTestBody -Body $Body) -match '"name":\s*"repo"' -and (ConvertFrom-GitMeTestBody -Body $Body) -match '"private":\s*false'
             }
         }
 
@@ -65,11 +76,20 @@ Describe 'New-RemoteRepository' -Tag 'Unit' {
             }
         }
 
+        It 'sends the body as UTF-8 bytes so accented names survive (R13)' {
+            $null = InModuleScope GitMe { New-RemoteRepository -Provider GitHub -Owner 'octo' -Name 'Instalação' -Token 'fake-token' }
+
+            Should -Invoke -CommandName Invoke-RestMethod -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
+                $Method -eq 'Post' -and $Body -is [byte[]] -and $ContentType -eq 'application/json; charset=utf-8' -and
+                ((ConvertFrom-GitMeTestBody -Body $Body) | ConvertFrom-Json).name -eq 'Instalação'
+            }
+        }
+
         It 'asks for a private repository with -IsPrivate' {
             $null = InModuleScope GitMe { New-RemoteRepository -Provider GitHub -Owner 'octo' -Name 'repo' -Token 'fake-token' -IsPrivate $true }
 
             Should -Invoke -CommandName Invoke-RestMethod -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $Method -eq 'Post' -and $Body -match '"private":\s*true'
+                $Method -eq 'Post' -and (ConvertFrom-GitMeTestBody -Body $Body) -match '"private":\s*true'
             }
         }
 
@@ -107,7 +127,7 @@ Describe 'New-RemoteRepository' -Tag 'Unit' {
             $result.Provider | Should -BeExactly 'GitLab'
             Should -Invoke -CommandName Invoke-RestMethod -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
                 $Method -eq 'Post' -and [string]$Uri -eq 'https://gitlab.com/api/v4/projects' -and
-                $Headers['PRIVATE-TOKEN'] -eq 'fake-token' -and $Body -match '"visibility":\s*"public"'
+                $Headers['PRIVATE-TOKEN'] -eq 'fake-token' -and (ConvertFrom-GitMeTestBody -Body $Body) -match '"visibility":\s*"public"'
             }
         }
 
@@ -117,7 +137,7 @@ Describe 'New-RemoteRepository' -Tag 'Unit' {
             }
 
             Should -Invoke -CommandName Invoke-RestMethod -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                [string]$Uri -eq 'https://gitlab.example/api/v4/projects' -and $Body -match '"visibility":\s*"private"'
+                [string]$Uri -eq 'https://gitlab.example/api/v4/projects' -and (ConvertFrom-GitMeTestBody -Body $Body) -match '"visibility":\s*"private"'
             }
         }
 

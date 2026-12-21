@@ -40,11 +40,13 @@ The `scripts` folder holds `Install-GitMe.ps1` (the idempotent local/dev install
 
 ## Making a Change
 
-Create a branch from the latest `main` with a descriptive name. Use the Conventional Commits convention for your branch name as well, so that reviewers immediately understand the intent:
+Create a branch from the latest `main`, named after the [Conventional Branch 1.1.0](https://conventionalbranch.org/) specification: `<type>/<description>`. The type set is fixed: `feature/` (or `feat/`), `bugfix/` (or `fix/`), `hotfix/`, `release/` and `chore/`, plus the AI agent prefixes (`ai/`, `claude/`, `codex/`, `copilot/`, `cursor/`). The description uses only lowercase letters, digits, hyphens and dots, with no doubled, adjacent, leading or trailing separators:
 
 ```powershell
-git checkout -b feat/add-gitlab-group-support
+git switch -c feature/add-gitlab-group-support
 ```
+
+Branch types are not commit types. Documentation, CI, test and refactoring work goes on a `chore/` branch, and the commits on it still say `docs:`, `ci:`, `test:` or `refactor:`. Every rule is defined once, in `src\data\Conventions.psd1`, and checked on each pull request.
 
 Write your code in small, focused commits. Each commit should do one thing and do it completely. If you are fixing a bug and also refactoring a nearby function, split those into two commits. This makes review faster and rollback safer.
 
@@ -57,6 +59,12 @@ docs(readme): clarify Winget installation steps
 ```
 
 If your change introduces a breaking change, append a `!` after the type or scope, or include a `BREAKING CHANGE:` footer in the commit body. The automated version bumper reads these markers and increments the major version accordingly.
+
+Pull requests are squash-merged, so the pull-request title becomes the commit that lands on `main`. It must therefore be a Conventional Commits header as well, at most 100 characters long. The **PR title and branch name** check verifies both. To check them before you push, run:
+
+```powershell
+.\build\Test-Conventions.ps1 -PullRequestTitle 'feat(remote): add support for GitLab subgroups' -BranchName (git branch --show-current)
+```
 
 ## Running the Build Locally
 
@@ -90,11 +98,11 @@ Never commit a real API token, even a revoked one, to a test file. Use `ConvertT
 
 Push your branch to your fork and open a pull request against the upstream `main` branch. The pull-request template will ask for a summary, a list of changes, and a checklist. Fill it out honestly. The checklist includes items such as "I ran .\build.ps1 locally and it passed" and "I added tests for the branches I introduced or changed." These are not suggestions; they are requirements.
 
-Once the pull request is open, the continuous-integration pipeline will run on GitHub Actions. It repeats the same steps you ran locally, but on a clean `windows-latest` runner (which already has Windows PowerShell 5.1 and PowerShell 7 preinstalled — see GitHub's documentation on GitHub-hosted runners), ensuring that your change does not depend on anything specific to your machine. If the pipeline fails, click into the logs, read the error, fix it, and push again. There is no shame in a red build; every contributor has been there.
+Once the pull request is open, the continuous-integration pipeline will run on GitHub Actions. It repeats the same steps you ran locally, but on a clean `windows-latest` runner under Windows PowerShell 5.1, the only PowerShell GitMe targets, ensuring that your change does not depend on anything specific to your machine. Three jobs must pass: **Format, analyzer and security**, **Tests (Windows PowerShell 5.1)** and **Package**. The last one runs only after the first two and uploads the built package as an artifact; test results and coverage are uploaded as well. If the pipeline fails, click into the logs, read the error, fix it, and push again. There is no shame in a red build; every contributor has been there.
 
 A maintainer will review your pull request as soon as possible. Reviewers may ask questions, request changes, or suggest alternatives. This is a conversation, not an interrogation. Respond to each comment, either by making the requested change or by explaining why you chose a different approach. Once the reviewer is satisfied and the pipeline is green, your change will be merged.
 
-After merge, the version-bump job on the main branch will read your Conventional Commits, determine the next SemVer via the same logic used by `-AutoBump`, update the manifest, tag the repository, and trigger the release pipeline. Your contribution will appear in the next release automatically.
+After merge, your squashed commit is what the release process reads: its type decides whether the next release is a major, minor or patch version, using the same logic as `-AutoBump`. Release automation (a release pull request that bumps the version and the changelog, then tags and publishes on merge) is being rebuilt; until it lands, the maintainer cuts releases.
 
 ## Code of Conduct
 

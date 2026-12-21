@@ -54,8 +54,8 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
                 ($Arguments -join ' ') -eq 'add .'
             }
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $Arguments[0] -eq 'commit' -and $Arguments[1] -eq '-m' -and
-                $Arguments[2] -eq "feat: initial commit`n`n- Project: repo`n- Version: 1.2.3`n- Author: Dev <dev@example.invalid>"
+                $Arguments[0] -eq 'commit' -and
+                $Message -eq "feat: initial commit`n`n- Project: repo`n- Version: 1.2.3`n- Author: Dev <dev@example.invalid>"
             }
         }
 
@@ -63,7 +63,7 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
             InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '1.0.0' -DevName 'Dev' }
 
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $Arguments[0] -eq 'commit' -and $Arguments[2].EndsWith("`n- Author: Dev")
+                $Arguments[0] -eq 'commit' -and $Message.EndsWith("`n- Author: Dev")
             }
         }
 

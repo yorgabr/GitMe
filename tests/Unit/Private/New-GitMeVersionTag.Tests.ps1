@@ -19,8 +19,7 @@ Describe 'New-GitMeVersionTag' -Tag 'Unit' {
 
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
                 $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-a' -and $Arguments[2] -eq 'v1.2.3' -and
-                $Arguments[3] -eq '-m' -and
-                $Arguments[4] -eq "Release v1.2.3`n`nInitial release of repo.`nAuthor: Dev <dev@example.invalid>"
+                $Message -eq "Release v1.2.3`n`nInitial release of repo.`nAuthor: Dev <dev@example.invalid>"
             }
         }
 
@@ -28,7 +27,7 @@ Describe 'New-GitMeVersionTag' -Tag 'Unit' {
             InModuleScope GitMe { New-GitMeVersionTag -PackVersion '1.0.0' -RepoName 'repo' -DevName 'Dev' -Confirm:$false }
 
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $Arguments[1] -eq '-a' -and $Arguments[4].EndsWith("`nAuthor: Dev")
+                $Arguments[1] -eq '-a' -and $Message.EndsWith("`nAuthor: Dev")
             }
         }
 

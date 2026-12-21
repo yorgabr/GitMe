@@ -34,7 +34,7 @@
     $author = if ($DevEmail) { "$DevName <$DevEmail>" } else { $DevName }
     $tagMessage = "Release v$PackVersion`n`nInitial release of $RepoName.`nAuthor: $author"
 
-    $tag = Invoke-GitMeNative @('tag', '-a', "v$PackVersion", '-m', $tagMessage)
+    $tag = Invoke-GitMeNative -Arguments @('tag', '-a', "v$PackVersion") -Message $tagMessage
     if ($tag.ExitCode -ne 0) {
         $detail = ($tag.Output -join ' ').Trim()
         throw "git tag failed for v$PackVersion (exit $($tag.ExitCode))$(if ($detail) { ": $detail" })"

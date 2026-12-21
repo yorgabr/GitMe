@@ -58,7 +58,7 @@
     Write-GitMeLog -Level Info    -Message 'Creating initial commit...'
     Write-GitMeLog -Level Debug   -Message "Commit message: $($message -replace "`n", ' | ')"
 
-    $commit = Invoke-GitMeNative @('commit', '-m', $message)
+    $commit = Invoke-GitMeNative -Arguments @('commit') -Message $message
 
     Write-GitMeLog -Level Debug -Message "git commit exit code: $($commit.ExitCode)"
     Write-GitMeLog -Level Debug -Message "git commit output: $($commit.Output -join ' ')"

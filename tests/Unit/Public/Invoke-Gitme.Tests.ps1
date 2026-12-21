@@ -247,11 +247,23 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             Invoke-Gitme -Path $script:Target -Provider Local -RemotePath $remote -RepoName 'repo'
 
             Should -Invoke -CommandName New-LocalRepository -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $RemotePath -eq $remote -and $RepoName -eq 'repo'
+                $RemotePath -eq $remote -and $RepoName -eq 'repo' -and $Branch -eq 'main'
             }
             Should -Invoke -CommandName Add-GitMeRemote -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
                 $RemoteUrl -eq 'file:///C:/remote/repo.git'
             }
+        }
+    }
+
+    Context 'Local remote branch' {
+        It 'creates the bare repository on the branch the project is on (R10)' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'trunk' } -ParameterFilter {
+                ($Arguments -join ' ') -eq 'branch --show-current'
+            }
+
+            Invoke-Gitme -Path $script:Target -Provider Local -RemotePath (Join-Path -Path $TestDrive -ChildPath 'remotes') -RepoName 'repo'
+
+            Should -Invoke -CommandName New-LocalRepository -ModuleName GitMe -Times 1 -Exactly -ParameterFilter { $Branch -eq 'trunk' }
         }
     }
 

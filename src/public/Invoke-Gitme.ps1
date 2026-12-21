@@ -316,9 +316,12 @@ Examples:
                 }
                 'Local' {
                     if (-not $RemotePath) { throw '-RemotePath is required when Provider is Local.' }
+                    $currentBranch = (@((Invoke-GitMeNative @('branch', '--show-current')).Output) -join '').Trim()
+                    if (-not $currentBranch) { $currentBranch = 'main' }
                     $localParams = @{
                         RemotePath = $RemotePath
                         RepoName   = $RepoName
+                        Branch     = $currentBranch
                     }
                     Write-GitMeLog -Level Debug -Message "Local bare repository path: '$RemotePath'"
 

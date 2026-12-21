@@ -26,7 +26,18 @@ Describe 'New-LocalRepository' -Tag 'Unit' {
             $result.HtmlUrl | Should -BeExactly $script:BarePath
             $result.Provider | Should -BeExactly 'Local'
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                ($Arguments -join ' ') -eq 'init --bare'
+                ($Arguments -join ' ') -eq 'init --bare --initial-branch=main'
+            }
+        }
+
+        It 'points the bare HEAD at the given branch (R10)' {
+            $null = InModuleScope GitMe -Parameters @{ Root = $script:RemoteRoot } {
+                param($Root)
+                New-LocalRepository -RemotePath $Root -RepoName 'repo' -Branch 'trunk'
+            }
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
+                ($Arguments -join ' ') -eq 'init --bare --initial-branch=trunk'
             }
         }
 

@@ -88,6 +88,8 @@ Describe 'Invoke-Gitme end to end' -Tag 'Integration' {
         $bare = Join-Path -Path $remote -ChildPath 'local-provider.git'
         Invoke-GitMeTestGit -Repository $bare -Arguments @('log', '-1', '--format=%s', 'main') | Should -BeExactly 'feat: initial commit'
         Invoke-GitMeTestGit -Repository $bare -Arguments @('tag', '-l') | Should -BeExactly 'v0.3.0'
+        # R10: a clone checks out main instead of warning about a missing HEAD.
+        Invoke-GitMeTestGit -Repository $bare -Arguments @('symbolic-ref', 'HEAD') | Should -BeExactly 'refs/heads/main'
     }
 
     It 'initializes, commits and tags locally when no remote is requested' {

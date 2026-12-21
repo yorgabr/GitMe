@@ -3,7 +3,11 @@
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)][string]$RemotePath,
-        [Parameter(Mandatory)][string]$RepoName
+        [Parameter(Mandatory)][string]$RepoName,
+        # The branch the local repository works on: the bare repository's
+        # HEAD must point at it, or clones warn "remote HEAD refers to
+        # nonexistent ref" and check nothing out.
+        [string]$Branch = 'main'
     )
     if (-not $PSCmdlet.ShouldProcess($RemotePath, 'Initialize local bare git repository')) { return }
 
@@ -27,7 +31,7 @@
 
             try {
                 Push-Location $barePath
-                $init = Invoke-GitMeNative @('init', '--bare')
+                $init = Invoke-GitMeNative @('init', '--bare', "--initial-branch=$Branch")
                 if ($init.ExitCode -ne 0) { throw 'git init --bare failed' }
                 Write-GitMeLog -Level Success -Message "Initialised bare repository: $barePath"
             }

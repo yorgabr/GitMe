@@ -4,13 +4,13 @@
     pull requests (build/lib/Conventions.ps1, src/data/Conventions.psd1).
 #>
 BeforeAll {
-    $repositoryRoot = Split-Path -Path $PSScriptRoot -Parent
+    $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath '..\..')).Path
     . (Join-Path -Path $repositoryRoot -ChildPath 'build\lib\Conventions.ps1')
     $script:Rules = Import-PowerShellDataFile -Path (Join-Path -Path $repositoryRoot -ChildPath 'src\data\Conventions.psd1')
     $script:CheckScript = Join-Path -Path $repositoryRoot -ChildPath 'build\Test-Conventions.ps1'
 }
 
-Describe 'Get-ConventionalCommitViolation' {
+Describe 'Get-ConventionalCommitViolation' -Tag 'Build' {
     It 'accepts <Header>' -ForEach @(
         @{ Header = 'feat: add GitLab subgroup support' }
         @{ Header = 'fix(remote): stop pushing when origin is missing' }
@@ -35,7 +35,7 @@ Describe 'Get-ConventionalCommitViolation' {
     }
 }
 
-Describe 'Get-ConventionalBranchViolation' {
+Describe 'Get-ConventionalBranchViolation' -Tag 'Build' {
     It 'accepts <Name>' -ForEach @(
         @{ Name = 'main' }
         @{ Name = 'feature/add-gitlab-groups' }
@@ -65,7 +65,7 @@ Describe 'Get-ConventionalBranchViolation' {
     }
 }
 
-Describe 'build/Test-Conventions.ps1' {
+Describe 'build/Test-Conventions.ps1' -Tag 'Build' {
     It 'passes for a valid title and branch name' {
         { & $script:CheckScript -PullRequestTitle 'ci: add release workflow' -BranchName 'chore/release-automation' } |
             Should -Not -Throw

@@ -1,0 +1,69 @@
+﻿BeforeAll {
+    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\Helpers\GitMe.TestHelpers.psm1') -Force -Global
+    Import-GitMeTestModule
+}
+
+Describe 'Get-GitMeVersionFromCommit' -Tag 'Unit' {
+    Context 'Conventional Commits bump rules' {
+        It 'returns <Expected> from <Current> for <Case>' -ForEach @(
+            @{ Case = "a '!' header"; Current = '1.2.3'; Log = @('feat(core)!: break the API', 'fix: patch'); Expected = '2.0.0' }
+            @{ Case = 'a BREAKING CHANGE footer'; Current = '1.2.3'; Log = @('refactor: change api', '', 'BREAKING CHANGE: all broke'); Expected = '2.0.0' }
+            @{ Case = 'a feat commit'; Current = '1.2.3'; Log = @('feat: new feature', 'fix: adjustment'); Expected = '1.3.0' }
+            @{ Case = 'fix commits only'; Current = '1.2.3'; Log = @('fix: bug one', 'docs: change readme'); Expected = '1.2.4' }
+            @{ Case = 'no release-worthy commits'; Current = '1.2.3'; Log = @('chore: cleanup', 'docs: typo'); Expected = '1.2.3' }
+            @{ Case = 'an empty log'; Current = '2.0.0'; Log = @(); Expected = '2.0.0' }
+            @{ Case = 'an unparsable current version (falls back to 0.1.0)'; Current = 'not-a-version'; Log = @('feat: something new'); Expected = '0.2.0' }
+        ) {
+            $invoker = New-GitMeTestGitInvoker -Log $Log
+
+            InModuleScope GitMe -Parameters @{ Current = $Current; Invoker = $invoker } {
+                param($Current, $Invoker)
+                Get-GitMeVersionFromCommit -CurrentVersion $Current -GitInvoker $Invoker
+            } | Should -BeExactly $Expected
+        }
+
+        It 'returns the current version when git log fails' {
+            $invoker = New-GitMeTestGitInvoker -Log @('feat: ignored') -LogExitCode 128
+
+            InModuleScope GitMe -Parameters @{ Invoker = $invoker } {
+                param($Invoker)
+                Get-GitMeVersionFromCommit -CurrentVersion '1.0.0' -GitInvoker $Invoker
+            } | Should -BeExactly '1.0.0'
+        }
+    }
+
+    Context 'Commit range' {
+        It 'reads the commits since the latest tag' {
+            $calls = [System.Collections.Generic.List[string]]::new()
+            $invoker = New-GitMeTestGitInvoker -LatestTag 'v1.0.0' -Log @('fix: something') -Calls $calls
+
+            InModuleScope GitMe -Parameters @{ Invoker = $invoker } {
+                param($Invoker)
+                Get-GitMeVersionFromCommit -CurrentVersion '1.0.0' -GitInvoker $Invoker
+            } | Should -BeExactly '1.0.1'
+
+            $calls | Should -Contain 'log v1.0.0..HEAD --pretty=format:%B'
+        }
+
+        It 'reads the whole history when describe reports no tag' {
+            $calls = [System.Collections.Generic.List[string]]::new()
+            $invoker = New-GitMeTestGitInvoker -LatestTag '' -Log @('chore: init') -Calls $calls
+
+            $null = InModuleScope GitMe -Parameters @{ Invoker = $invoker } {
+                param($Invoker)
+                Get-GitMeVersionFromCommit -CurrentVersion '0.1.0' -GitInvoker $Invoker
+            }
+
+            $calls | Should -Contain 'log HEAD --pretty=format:%B'
+        }
+
+        It 'uses Invoke-GitMeNative when no -GitInvoker is given' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output '' -ExitCode 1 }
+
+            InModuleScope GitMe { Get-GitMeVersionFromCommit -CurrentVersion '2.5.0' } | Should -BeExactly '2.5.0'
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -ParameterFilter { $Arguments[0] -eq 'describe' }
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -ParameterFilter { $Arguments[0] -eq 'log' }
+        }
+    }
+}

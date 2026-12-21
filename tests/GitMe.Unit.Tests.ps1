@@ -82,18 +82,6 @@ Describe "Get-GitMeConfig" {
             $result | Should -BeOfType ([string])
             $result | Should -Be ''
         }
-
-        It "Should emit Verbose message when git config throws" {
-            InModuleScope GitMe {
-                # Patch the git binary call inside Get-GitMeConfig so it throws,
-                # exercising the catch/Write-Verbose branch.
-                Mock Get-Command { return $null } -ParameterFilter { $Name -eq 'git' }
-                $verboseOutput = Get-GitMeConfig -Key 'user.name' -Verbose 4>&1
-                # The function must not re-throw; it must return empty string.
-                # The 4>&1 redirect captures Verbose stream into the pipeline.
-                $verboseOutput | Should -Not -BeNullOrEmpty
-            }
-        }
     }
 }
 

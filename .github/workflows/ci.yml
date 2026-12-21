@@ -1,134 +1,99 @@
-name: CI/CD
+# Continuous integration for pull requests and main.
+#
+# Every step calls build.ps1, so CI runs exactly what a developer runs
+# locally on Windows PowerShell 5.1, with the same pinned dependencies.
+# Release automation (bump, tag, publish) is added separately.
+name: CI
 
 on:
-  push:
-    branches: [main, develop]
-    tags: ['v*']
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: powershell
 
 jobs:
-  lint-test-build:
+  quality:
+    name: Format, analyzer and security
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache build dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          fetch-depth: 0
+          path: .tools
+          key: build-tools-${{ runner.os }}-${{ hashFiles('build/requirements.psd1') }}
 
-      # NOTE: windows-latest ships Windows PowerShell 5.1 and PowerShell 7+
-      # preinstalled — there is no need for a setup step, and
-      # 'actions/setup-powershell' is not a maintained/official Action
-      # (see GitHub Docs: "About GitHub-hosted runners" and
-      # "Building and testing PowerShell"). Removed to avoid a hard workflow
-      # failure on an unresolvable Action reference.
-      - name: Report PowerShell version
-        shell: powershell
-        run: |
-          $PSVersionTable | Format-Table -AutoSize
+      - name: Show Windows PowerShell version
+        run: $PSVersionTable | Format-Table -AutoSize
 
-      - name: Format check
-        shell: powershell
-        run: |
-          .\build.ps1 -Task FormatCheck
+      - name: Format check, analyzer and security scan
+        run: .\build.ps1 -Task FormatCheck, Analyze, Security
 
-      - name: Lint (PSScriptAnalyzer)
-        shell: powershell
-        run: |
-          .\build.ps1 -Task Analyze
+  test:
+    name: Tests (Windows PowerShell 5.1)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Security scan
-        shell: powershell
-        run: |
-          .\build.ps1 -Task Security
-
-      - name: Test with Pester
-        shell: powershell
-        run: |
-          .\build.ps1 -Task Test
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
+      - name: Cache build dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          files: .\out\coverage.xml
-          fail_ci_if_error: true
+          path: .tools
+          key: build-tools-${{ runner.os }}-${{ hashFiles('build/requirements.psd1') }}
 
-      - name: Upload test results
-        uses: actions/upload-artifact@v4
+      - name: Run the Pester suite with the coverage gate
+        run: .\build.ps1 -Task Test
+
+      - name: Upload test results and coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
-          path: .\out\test-results.xml
-
-  version-bump:
-    runs-on: windows-latest
-    needs: lint-test-build
-    if: github.ref == 'refs/heads/main'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Bump version
-        shell: powershell
-        run: |
-          $bumped = & .\build\version.ps1 -CurrentVersion (Import-PowerShellDataFile .\src\GitMe.psd1).ModuleVersion
-          if ($bumped -ne (Import-PowerShellDataFile .\src\GitMe.psd1).ModuleVersion) {
-            (Get-Content .\src\GitMe.psd1 -Raw) -replace "ModuleVersion\s*=\s*'[^']+'","ModuleVersion = '$bumped'" | Set-Content .\src\GitMe.psd1 -Encoding UTF8
-            git config user.name 'github-actions[bot]'
-            git config user.email 'github-actions[bot]@users.noreply.github.com'
-            git add .
-            git commit -m "chore(release): bump version to $bumped [skip ci]"
-            git push
-            git tag "v$bumped"
-            git push origin "v$bumped"
-          }
+          path: |
+            out/test-results.xml
+            out/coverage.xml
+          if-no-files-found: warn
 
   package:
+    name: Package
+    needs: [quality, test]
     runs-on: windows-latest
-    needs: version-bump
-    if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Build & Package
-        shell: powershell
-        run: |
-          .\build.ps1 -Task Package
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+      - name: Cache build dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: GitMe-package
+          path: .tools
+          key: build-tools-${{ runner.os }}-${{ hashFiles('build/requirements.psd1') }}
+
+      - name: Build and package
+        run: .\build.ps1 -Task Package
+
+      - name: Upload package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
           path: |
-            .\out\**
-            !.\out\coverage.xml
-            !.\out\test-results.xml
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            .\out\nuget\*.zip
-            .\out\winget\*.yaml
-            .\out\scoop\*.json
-            .\out\install.ps1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  publish-psgallery:
-    runs-on: windows-latest
-    needs: package
-    if: startsWith(github.ref, 'refs/tags/v')
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Publish to PSGallery
-        shell: powershell
-        run: |
-          .\build.ps1 -Task Publish
-        env:
-          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+            out/nuget/*.zip
+            out/winget/*.yaml
+            out/scoop/*.json
+            out/install.ps1
+            out/checksums.json
+          if-no-files-found: error

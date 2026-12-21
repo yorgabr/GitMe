@@ -1,7 +1,6 @@
 # GitMe
 
-[![CI/CD](https://github.com/yorgabr/GitMe/actions/workflows/ci.yml/badge.svg)](https://github.com/yorgabr/GitMe/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/yorgabr/GitMe/branch/main/graph/badge.svg)](https://codecov.io/gh/yorgabr/GitMe)
+[![CI](https://github.com/yorgabr/GitMe/actions/workflows/ci.yml/badge.svg)](https://github.com/yorgabr/GitMe/actions/workflows/ci.yml)
 [![PSGallery](https://img.shields.io/powershellgallery/v/GitMe.svg)](https://www.powershellgallery.com/packages/GitMe)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](https://github.com/yorgabr/GitMe/blob/main/LICENSE.md)
 [![SemVer](https://img.shields.io/badge/SemVer-2.0.0-blue.svg)](https://semver.org)

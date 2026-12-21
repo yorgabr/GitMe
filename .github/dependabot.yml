@@ -1,0 +1,19 @@
+# Keeps the SHA-pinned GitHub Actions up to date. PowerShell build
+# dependencies are pinned in build/requirements.psd1 and bumped by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Produces Conventional Commits titles such as
+    # "ci(deps): bump actions/checkout from 7.0.1 to 7.0.2".
+    commit-message:
+      prefix: ci
+      include: scope
+    labels:
+      - dependencies
+    groups:
+      github-actions:
+        patterns:
+          - '*'

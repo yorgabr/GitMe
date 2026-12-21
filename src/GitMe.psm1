@@ -40,17 +40,8 @@ foreach ($folder in @('private', 'public')) {
 # Register tab completion once at module load
 Register-GitMeArgumentCompleter
 
-# The manifest's AliasesToExport + this Export-ModuleMember call are the
-# standard, documented mechanism for exporting an alias from a script module
-# (see Microsoft Learn: about_Modules, Export-ModuleMember).
+# The gitme alias is declared on Invoke-Gitme with [Alias()], so it lives in
+# the module and is exported here (and by AliasesToExport in the manifest).
+# It disappears with Remove-Module, and never overwrites an alias of the
+# user's.
 Export-ModuleMember -Function @('Invoke-Gitme', 'Get-GitmeTabCompletion') -Alias @('gitme')
-
-# Defensive fallback only: a small number of legacy Windows PowerShell 5.1
-# hosts have been observed not to surface an Export-ModuleMember alias in the
-# caller's scope until the next session. Rather than unconditionally forcing
-# a global alias on every Import-Module -Force (which pollutes the global
-# scope and can silently overwrite a user's own 'gitme' alias), only register
-# it if it is genuinely still missing.
-if (-not (Get-Alias -Name gitme -ErrorAction SilentlyContinue)) {
-    Set-Alias -Name gitme -Value Invoke-Gitme -Scope Global
-}

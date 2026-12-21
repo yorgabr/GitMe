@@ -21,6 +21,7 @@
         Invoke-Gitme -RepoName myproject -Provider GitHub -CreateRemote -TokenSecure $secure
     #>
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+    [Alias('gitme')]
     param(
         [string]$Path = (Get-Location),
 

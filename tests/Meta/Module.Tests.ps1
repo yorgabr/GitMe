@@ -171,8 +171,20 @@ Describe 'Exported commands' -Tag 'Meta' {
         @((Get-Module -Name GitMe).ExportedFunctions.Keys | Sort-Object) | Should -Be $script:PublicCommands
     }
 
-    It 'exports the gitme alias from the module itself (pending R08)' -Skip {
+    It 'exports the gitme alias from the module itself (R08)' {
         (Get-Module -Name GitMe).ExportedAliases.Keys | Should -Contain 'gitme'
+        (Get-Alias -Name gitme).ResolvedCommandName | Should -BeExactly 'Invoke-Gitme'
+    }
+
+    It 'takes the gitme alias away with Remove-Module (R08)' {
+        try {
+            Remove-Module -Name GitMe -Force
+
+            Get-Alias -Name gitme -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        }
+        finally {
+            Import-GitMeTestModule
+        }
     }
 }
 

@@ -45,6 +45,27 @@ Describe 'Get-GitMeVersionFromCommit' -Tag 'Unit' {
             $calls | Should -Contain 'log v1.0.0..HEAD --pretty=format:%B'
         }
 
+        It 'looks for version tags only' {
+            $calls = [System.Collections.Generic.List[string]]::new()
+            $invoker = New-GitMeTestGitInvoker -LatestTag 'v1.0.0' -Calls $calls
+
+            $null = InModuleScope GitMe -Parameters @{ Invoker = $invoker } {
+                param($Invoker)
+                Get-GitMeVersionFromCommit -CurrentVersion '1.0.0' -GitInvoker $Invoker
+            }
+
+            $calls | Should -Contain 'describe --tags --abbrev=0 --match v[0-9]*'
+        }
+
+        It 'bumps from the current version when the repository has no tag yet (R02)' {
+            $invoker = New-GitMeTestGitInvoker -LatestTag '' -Log @('feat: first feature')
+
+            InModuleScope GitMe -Parameters @{ Invoker = $invoker } {
+                param($Invoker)
+                Get-GitMeVersionFromCommit -CurrentVersion '0.1.0' -GitInvoker $Invoker
+            } | Should -BeExactly '0.2.0'
+        }
+
         It 'reads the whole history when describe reports no tag' {
             $calls = [System.Collections.Generic.List[string]]::new()
             $invoker = New-GitMeTestGitInvoker -LatestTag '' -Log @('chore: init') -Calls $calls

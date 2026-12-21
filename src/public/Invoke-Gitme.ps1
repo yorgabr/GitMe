@@ -189,7 +189,7 @@ Examples:
         Write-GitMeLog -Level Debug -Message "Resolved identity: name='$devName' email='$devEmail'"
 
         # Version resolution — attempt to read from existing tags first
-        $describeResult = Invoke-GitMeNative @('describe', '--tags', '--abbrev=0')
+        $describeResult = Invoke-GitMeNative @('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*')
 
         Write-GitMeLog -Level Debug -Message "git describe exit=$($describeResult.ExitCode) output='$($describeResult.Output)'"
 

@@ -1,13 +1,13 @@
 ﻿<#
 .SYNOPSIS
-    End-to-end regression for bug #13: .build/version.ps1 must delegate to
+    End-to-end regression for bug #13: build/version.ps1 must delegate to
     Get-GitMeVersionFromCommit instead of maintaining a second copy of the
     Conventional Commits bump rules.
 #>
-Describe ".build/version.ps1 - delegates to Get-GitMeVersionFromCommit (bug #13)" {
+Describe "build/version.ps1 - delegates to Get-GitMeVersionFromCommit (bug #13)" {
     BeforeAll {
         $RepoRoot = Split-Path -Parent $PSScriptRoot
-        $script:VersionScript = Join-Path $RepoRoot '.build\version.ps1'
+        $script:VersionScript = Join-Path $RepoRoot 'build\version.ps1'
     }
 
     It "Should return the current version unchanged with no relevant commits since the last tag" {

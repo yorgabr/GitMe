@@ -30,7 +30,7 @@ jobs:
       - name: Install dependencies
         shell: powershell
         run: |
-          & .\.build\dependencies.ps1
+          & .\build\dependencies.ps1
 
       - name: Format check
         shell: powershell
@@ -78,7 +78,7 @@ jobs:
       - name: Bump version
         shell: powershell
         run: |
-          $bumped = & .\.build\version.ps1 -CurrentVersion (Import-PowerShellDataFile .\src\GitMe.psd1).ModuleVersion
+          $bumped = & .\build\version.ps1 -CurrentVersion (Import-PowerShellDataFile .\src\GitMe.psd1).ModuleVersion
           if ($bumped -ne (Import-PowerShellDataFile .\src\GitMe.psd1).ModuleVersion) {
             (Get-Content .\src\GitMe.psd1 -Raw) -replace "ModuleVersion\s*=\s*'[^']+'","ModuleVersion = '$bumped'" | Set-Content .\src\GitMe.psd1 -Encoding UTF8
             git config user.name 'github-actions[bot]'
@@ -101,7 +101,7 @@ jobs:
       - name: Install dependencies
         shell: powershell
         run: |
-          & .\.build\dependencies.ps1
+          & .\build\dependencies.ps1
 
       - name: Build & Package
         shell: powershell
@@ -139,7 +139,7 @@ jobs:
       - name: Install dependencies
         shell: powershell
         run: |
-          & .\.build\dependencies.ps1
+          & .\build\dependencies.ps1
 
       - name: Publish to PSGallery
         shell: powershell

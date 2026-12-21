@@ -11,4 +11,4 @@ param(
 )
 
 # Delegate to the task file
-. $PSScriptRoot\.build\build.tasks.ps1 @PSBoundParameters
+. $PSScriptRoot\build\build.tasks.ps1 @PSBoundParameters

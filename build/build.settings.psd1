@@ -30,10 +30,16 @@
     }
 
     Test         = @{
-        CoverageThreshold = 85
-        CoverageFormat    = 'JaCoCo'
-        ResultFormat      = 'NUnitXml'
-        Verbosity         = 'Detailed'
+        CoverageThreshold     = 85
+        CoverageFormat        = 'JaCoCo'
+        ResultFormat          = 'NUnitXml'
+        Verbosity             = 'Detailed'
+        # Pester 6 experimental parallel runner: one test file per runspace.
+        # Set to $false if it misbehaves; files marked '#pester:no-parallel'
+        # always run sequentially, after the parallel batch.
+        Parallel              = $true
+        # Files at the same time; 0 uses every processor.
+        ParallelThrottleLimit = 0
     }
 
     Encoding     = @{

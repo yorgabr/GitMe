@@ -8,8 +8,7 @@
 # Tests tagged 'Characterization' pin CURRENT behaviour that the plan changes
 # later; the finding id in the name says which fix will rewrite them.
 Describe 'Invoke-Gitme' -Tag 'Unit' {
-    BeforeEach {
-        $script:Logs = [System.Collections.Generic.List[pscustomobject]]::new()
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog { $script:Logs.Add([pscustomobject]@{ Level = $Level; Message = $Message }) }
 
         Mock -ModuleName GitMe Test-GitMePrerequisite {}
@@ -29,7 +28,10 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         Mock -ModuleName GitMe New-LocalRepository {
             [pscustomobject]@{ CloneUrl = 'file:///C:/remote/repo.git'; HtmlUrl = 'C:\remote\repo.git'; Provider = 'Local' }
         }
+    }
 
+    BeforeEach {
+        $script:Logs = [System.Collections.Generic.List[pscustomobject]]::new()
         $script:Target = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $script:Target -Force
         $script:StartLocation = (Get-Location).Path

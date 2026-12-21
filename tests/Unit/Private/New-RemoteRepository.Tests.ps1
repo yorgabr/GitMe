@@ -4,12 +4,12 @@
 }
 
 Describe 'New-RemoteRepository' -Tag 'Unit' {
-    BeforeEach {
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
     }
 
     Context 'GitHub' {
-        BeforeEach {
+        BeforeAll {
             Mock -ModuleName GitMe Invoke-RestMethod { [pscustomobject]@{ login = 'octo' } } -ParameterFilter {
                 [string]$Uri -match '/user$'
             }
@@ -93,7 +93,7 @@ Describe 'New-RemoteRepository' -Tag 'Unit' {
     }
 
     Context 'GitLab' {
-        BeforeEach {
+        BeforeAll {
             Mock -ModuleName GitMe Invoke-RestMethod {
                 [pscustomobject]@{ http_url_to_repo = 'https://gitlab.example/dev/repo.git'; web_url = 'https://gitlab.example/dev/repo' }
             }

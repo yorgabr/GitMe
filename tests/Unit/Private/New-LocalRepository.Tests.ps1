@@ -4,10 +4,12 @@
 }
 
 Describe 'New-LocalRepository' -Tag 'Unit' {
-    BeforeEach {
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
+    }
 
+    BeforeEach {
         $script:RemoteRoot = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
         $script:BarePath = Join-Path -Path $script:RemoteRoot -ChildPath 'repo.git'
     }

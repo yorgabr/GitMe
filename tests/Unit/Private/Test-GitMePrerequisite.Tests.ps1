@@ -6,7 +6,7 @@
 # The version cases stay far from the minimum on purpose: R20 moves it from
 # 2.50.0 to 2.28.0 and these tests must survive that change.
 Describe 'Test-GitMePrerequisite' -Tag 'Unit' {
-    BeforeEach {
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
     }
 

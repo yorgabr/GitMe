@@ -8,9 +8,11 @@ task Format {
     $context = Get-BuildContext -Root $BuildRoot
     Import-BuildRequirement -Name 'PSScriptAnalyzer' -Context $context
 
+    # Parse the settings once instead of once per file.
+    $settings = Import-PowerShellDataFile -Path $context.Paths.Analyzer
     foreach ($file in (Get-BuildQualityFile -Context $context)) {
         $content = [IO.File]::ReadAllText($file.FullName)
-        $formatted = Invoke-Formatter -ScriptDefinition $content -Settings $context.Paths.Analyzer
+        $formatted = Invoke-Formatter -ScriptDefinition $content -Settings $settings
         if ($formatted -cne $content) {
             Write-BuildTextFile -Path $file.FullName -Value $formatted -Context $context
             Write-Build -Color Yellow -Text "Formatted $($file.FullName)"
@@ -23,10 +25,12 @@ task FormatCheck {
     $context = Get-BuildContext -Root $BuildRoot
     Import-BuildRequirement -Name 'PSScriptAnalyzer' -Context $context
 
+    # Parse the settings once instead of once per file.
+    $settings = Import-PowerShellDataFile -Path $context.Paths.Analyzer
     $unformatted = @(
         foreach ($file in (Get-BuildQualityFile -Context $context)) {
             $content = [IO.File]::ReadAllText($file.FullName)
-            $formatted = Invoke-Formatter -ScriptDefinition $content -Settings $context.Paths.Analyzer
+            $formatted = Invoke-Formatter -ScriptDefinition $content -Settings $settings
             if ($formatted -cne $content) {
                 $file.FullName
             }
@@ -51,12 +55,19 @@ task Analyze {
     $scriptSettings = Import-PowerShellDataFile -Path $context.Paths.Analyzer
     $scriptSettings.ExcludeRules = @($scriptSettings.ExcludeRules) + @($context.Settings.Quality.ModuleOnlyRules)
     $sourcePrefix = $context.Paths.Source.TrimEnd('\') + '\'
+    $files = @(Get-BuildQualityFile -Context $context)
+    $moduleFiles = @($files | Where-Object { $_.FullName.StartsWith($sourcePrefix, [StringComparison]::OrdinalIgnoreCase) })
+    $scriptFiles = @($files | Where-Object { -not $_.FullName.StartsWith($sourcePrefix, [StringComparison]::OrdinalIgnoreCase) })
 
+    # One Invoke-ScriptAnalyzer call per settings set: the rules, and the
+    # 5.1 compatibility profiles in particular, load once per call, so
+    # piping the files in is much faster than one call per file.
     $results = @(
-        foreach ($file in (Get-BuildQualityFile -Context $context)) {
-            $isModuleFile = $file.FullName.StartsWith($sourcePrefix, [StringComparison]::OrdinalIgnoreCase)
-            $settings = if ($isModuleFile) { $moduleSettings } else { $scriptSettings }
-            Invoke-ScriptAnalyzer -Path $file.FullName -Settings $settings
+        if ($moduleFiles.Count -gt 0) {
+            $moduleFiles.FullName | Invoke-ScriptAnalyzer -Settings $moduleSettings
+        }
+        if ($scriptFiles.Count -gt 0) {
+            $scriptFiles.FullName | Invoke-ScriptAnalyzer -Settings $scriptSettings
         }
     )
 
@@ -82,9 +93,7 @@ task Security {
     )
 
     $results = @(
-        foreach ($file in (Get-BuildQualityFile -Context $context)) {
-            Invoke-ScriptAnalyzer -Path $file.FullName -IncludeRule $ruleNames
-        }
+        (Get-BuildQualityFile -Context $context).FullName | Invoke-ScriptAnalyzer -IncludeRule $ruleNames
     )
 
     if ($results.Count -gt 0) {

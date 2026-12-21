@@ -6,7 +6,7 @@
 # ConfirmImpact is 'High' (R03), so every call passes -Confirm:$false
 # explicitly instead of relying on the Test task's ConfirmPreference override.
 Describe 'New-GitMeVersionTag' -Tag 'Unit' {
-    BeforeEach {
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
     }
@@ -46,7 +46,7 @@ Describe 'New-GitMeVersionTag' -Tag 'Unit' {
     }
 
     Context 'Tag already exists' {
-        BeforeEach {
+        BeforeAll {
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'v1.0.0' } -ParameterFilter {
                 $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-l'
             }

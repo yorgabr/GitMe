@@ -168,3 +168,96 @@ function Import-BuildRequirement {
         Import-Module -Name $Name -RequiredVersion $version -Global -ErrorAction Stop
     }
 }
+
+function Invoke-BuildPester {
+    <#
+    .SYNOPSIS
+        Runs the Pester suite with the repository settings and fails on any failed test.
+
+    .DESCRIPTION
+        Shared by the Test and QuickTest tasks. Reads Test.* from
+        build.settings.psd1, removes any other loaded copy of the module
+        under test, and returns Pester's result object. Test results and
+        code coverage are written only with -Coverage.
+
+    .PARAMETER Context
+        Object returned by Get-BuildContext.
+
+    .PARAMETER Tag
+        Run only tests with one of these tags.
+
+    .PARAMETER Coverage
+        Measure code coverage and write test-results.xml and coverage.xml to
+        the output folder.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$Context,
+
+        [string[]]$Tag = @(),
+
+        [switch]$Coverage
+    )
+
+    $testSettings = $Context.Settings.Test
+    Import-BuildRequirement -Name 'Pester' -Context $Context
+
+    # An installed copy of the module would coexist with the source copy the
+    # tests import, and InModuleScope refuses to choose between two modules
+    # with the same name.
+    Get-Module -Name $Context.ModuleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
+
+    # TEMPORARY, removed with the fix for R03 (New-GitMeVersionTag declares
+    # ConfirmImpact = 'High', so every call prompts). Only the global
+    # preference reaches the code under test, and only in this runspace:
+    # parallel workers start with the defaults, so the tests pass
+    # -Confirm:$false explicitly where it matters.
+    $savedConfirmPreference = Get-Variable -Name 'ConfirmPreference' -Scope Global -ValueOnly
+    $savedDebugPreference = Get-Variable -Name 'DebugPreference' -Scope Global -ValueOnly
+    Set-Variable -Name 'ConfirmPreference' -Scope Global -Value 'None'
+    Set-Variable -Name 'DebugPreference' -Scope Global -Value 'SilentlyContinue'
+
+    try {
+        $config = New-PesterConfiguration
+        $config.Run.Path = $Context.Paths.Tests
+        # Without PassThru, Invoke-Pester returns nothing and failed tests
+        # would never fail the build.
+        $config.Run.PassThru = $true
+        # Files marked '#pester:no-parallel' run one after another once the
+        # parallel batch is done.
+        $config.Run.Parallel = [bool]$testSettings.Parallel
+        $config.Run.ParallelThrottleLimit = [int]$testSettings.ParallelThrottleLimit
+        $config.Output.Verbosity = $testSettings.Verbosity
+        if ($Tag.Count -gt 0) {
+            $config.Filter.Tag = $Tag
+        }
+
+        if ($Coverage) {
+            $null = New-Item -ItemType Directory -Path $Context.Paths.Output -Force
+            $sourceRoot = $Context.Paths.Source
+            $config.CodeCoverage.Enabled = $true
+            $config.CodeCoverage.Path = @(
+                (Join-Path -Path $sourceRoot -ChildPath '*.ps1'),
+                (Join-Path -Path $sourceRoot -ChildPath '*\*.ps1')
+            )
+            $config.CodeCoverage.OutputFormat = $testSettings.CoverageFormat
+            $config.CodeCoverage.OutputPath = Join-Path -Path $Context.Paths.Output -ChildPath 'coverage.xml'
+            $config.CodeCoverage.CoveragePercentTarget = $testSettings.CoverageThreshold
+            $config.TestResult.Enabled = $true
+            $config.TestResult.OutputFormat = $testSettings.ResultFormat
+            $config.TestResult.OutputPath = Join-Path -Path $Context.Paths.Output -ChildPath 'test-results.xml'
+        }
+
+        $result = Invoke-Pester -Configuration $config
+        if ($result.FailedCount -gt 0) {
+            throw "$($result.FailedCount) test(s) failed."
+        }
+        $result
+    }
+    finally {
+        Set-Variable -Name 'ConfirmPreference' -Scope Global -Value $savedConfirmPreference
+        Set-Variable -Name 'DebugPreference' -Scope Global -Value $savedDebugPreference
+    }
+}

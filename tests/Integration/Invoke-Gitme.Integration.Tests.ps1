@@ -1,4 +1,6 @@
-﻿[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'BeforeAll variables are consumed by the It blocks.')]
+﻿#pester:no-parallel
+# Runs sequentially: it sets process-wide environment variables and redirects [Console]::Out (R16).
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'BeforeAll variables are consumed by the It blocks.')]
 param()
 
 BeforeAll {

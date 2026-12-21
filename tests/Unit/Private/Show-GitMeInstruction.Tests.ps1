@@ -1,11 +1,12 @@
-﻿BeforeAll {
+﻿#pester:no-parallel
+# Runs sequentially: it redirects [Console]::Out, which is process-wide (R16).
+BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\Helpers\GitMe.TestHelpers.psm1') -Force -Global
     Import-GitMeTestModule
 }
 
 Describe 'Show-GitMeInstruction' -Tag 'Unit' {
-    BeforeEach {
-        $script:Messages = [System.Collections.Generic.List[string]]::new()
+    BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog { $script:Messages.Add($Message) }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'Dev Name' } -ParameterFilter {
@@ -14,6 +15,10 @@ Describe 'Show-GitMeInstruction' -Tag 'Unit' {
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'dev@example.invalid' } -ParameterFilter {
             ($Arguments -join ' ') -eq 'config user.email'
         }
+    }
+
+    BeforeEach {
+        $script:Messages = [System.Collections.Generic.List[string]]::new()
     }
 
     It 'prints a lowercase https://<Domain> URL for <Provider> (StrictMode-safe)' -ForEach @(

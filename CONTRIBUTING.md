@@ -32,7 +32,14 @@ You do not install the build tools yourself. `build.ps1`, the single entry point
 
 The repository is organised so that every file has a single, obvious home. The `src` folder contains the module itself. Inside `src`, `GitMe.psd1` is the manifest that PowerShell reads when you import the module, and `GitMe.psm1` is the root module that loads everything else. The `src/private` folder holds helper functions that users never call directly, such as the Git wrapper, the logging utility, and the remote-repository creators. The `src/public` folder holds the two functions that are exported: `Invoke-Gitme` and `Get-GitmeTabCompletion`. If you add a new feature, ask yourself whether it is part of the public surface or an internal detail, and place the file accordingly.
 
-The `tests` folder mirrors the source structure by concern rather than by one-file-per-function: broad suites such as `GitMe.Unit.Tests.ps1` and `GitMe.Integration.Tests.ps1` sit alongside focused, single-purpose suites such as `Regression.Tests.ps1`, `Security.Tests.ps1`, `New-LocalRepository.Tests.ps1`, `Package.Manifest.Tests.ps1`, `VersionScript.Tests.ps1`, and `Register-GitMeArgumentCompleter.Tests.ps1`. `Module.Tests.ps1`-style files verify that the module loads and that private helpers behave correctly in isolation. `Invoke-Gitme.Tests.ps1` treats the public function as a black box, ensuring that the orchestration works end to end. When you fix a bug, add a `Describe` block naming the defect (see `Regression.Tests.ps1` for the pattern) so future contributors can see at a glance which regression a test protects against.
+The `tests` folder mirrors the source tree, one test file per function:
+
+- `tests/Unit/Private/<Function>.Tests.ps1` and `tests/Unit/Public/<Function>.Tests.ps1` test one function each, with every collaborator mocked.
+- `tests/Integration/` runs `Invoke-Gitme` end to end with real git, an emulated GitHub/GitLab API on a free loopback port and bare remotes under `TestDrive:`.
+- `tests/Build/` tests the build scripts and the package templates.
+- `tests/Helpers/GitMe.TestHelpers.psm1` holds what the suites share: importing the module, fake `Invoke-GitMeNative` results and HTTP errors, console capture, test repositories and the API emulator.
+
+Every suite carries a tag (`Unit`, `Integration` or `Build`), so you can run one kind with `Invoke-Pester -Path tests -TagFilter Unit`. Tests tagged `Characterization` pin down current behaviour that a planned fix will change; the finding id in the test name says which one.
 
 The `build` folder holds the build configuration and tooling. `build.settings.psd1` is the single source of truth for paths, the coverage threshold and output encoding; `requirements.psd1` pins the build dependencies; `Bootstrap.ps1` vendors them; `tasks\*.Tasks.ps1` defines the Invoke-Build tasks and `lib\Build.Helpers.ps1` their shared helpers; `version.ps1` and `changelog.ps1` dot-source `src\private` rather than keeping their own copies of the Conventional Commits rules. The analyzer and formatter rules live in `PSScriptAnalyzerSettings.psd1` at the repository root, and encoding rules in `.editorconfig`: UTF-8 with BOM for PowerShell files, UTF-8 without BOM for everything else. You rarely need to touch these files unless you are changing the pipeline itself.
 
@@ -82,17 +89,19 @@ The default chain never rewrites your files: FormatCheck only reports the files 
 
 ## Writing Tests
 
-Tests in this project use Pester 5. Place them inside a `Describe` block named after the function under test — or, for a bug fix, named after the defect being guarded against. Use `BeforeAll` to dot-source the module (or the specific private script under test) and `BeforeEach` to reset mocks and script-scope variables. Every `It` block should contain a single assertion or a tightly related group of assertions about one behaviour.
+Tests in this project use Pester 5. Each file starts the same way: its `BeforeAll` imports `tests/Helpers/GitMe.TestHelpers.psm1` and calls `Import-GitMeTestModule`, which loads the module once from `src/GitMe.psd1`. Never dot-source files from `src/` in a test: two copies of a function means a mock can hit the wrong one. Test private functions through `InModuleScope GitMe` and mock with `Mock -ModuleName GitMe`.
 
-When you mock a command, prefer `ParameterFilter` over broad mocks. This ensures that your test verifies not only that the command was called, but that it was called with the correct arguments, and that it does not accidentally match calls it shouldn't (a broad, unconditional mock can hide the very branch you meant to test — see the history of `New-LocalRepository.Tests.ps1` for a worked example). If you need to capture an argument for later inspection, assign it to a script-scope variable inside the mock script block.
+Name the `Describe` block after the function under test and the `It` blocks after behaviour, not after implementation. Use `-ForEach` for data-driven cases such as bump rules or HTTP status codes. Keep files, folders and repositories under `TestDrive:` and never use `$global:` variables or `$env:TEMP`, so the suite passes in any order.
 
-If your change touches the public `Invoke-Gitme` function, add an integration test in `Invoke-Gitme.Tests.ps1` or `GitMe.Integration.Tests.ps1`. These tests mock the entire dependency graph (or, for the integration suite, spin up a real local Git remote and a mock HTTP listener) and verify that the orchestration calls each helper in the right order with the right parameters.
+When you mock a command, prefer `ParameterFilter` over broad mocks, and match arguments by position (`$Arguments[0] -eq 'add'`) rather than by membership (`$Arguments -contains 'add'` also matches `git remote add`). A broad, unconditional mock can hide the very branch you meant to test. Give every mock a complete behaviour (a default mock plus filtered ones) so no call falls through to the real command. In `-ForEach` data, do not reuse the names of the mocked command's parameters, or a filter ends up comparing a parameter with itself.
+
+If your change touches the public `Invoke-Gitme` function, cover it in `tests/Unit/Public/Invoke-Gitme.Tests.ps1`, where every helper is mocked and the tests check what is called with which parameters, and, when the behaviour is visible from outside, in `tests/Integration/`.
 
 For anything reachable through tab completion, prefer driving the real registered completer through `TabExpansion2` rather than reconstructing its scriptblock by hand in the test — a hand-copied scriptblock validates itself, not the module.
 
 ## Handling Secrets in Tests
 
-Never commit a real API token, even a revoked one, to a test file. Use `ConvertTo-SecureString -AsPlainText -Force` with an obviously fake value (e.g. `'super-secret-token'`) when a test needs to exercise `-TokenSecure` or `ConvertTo-GitMePlainText`.
+Never commit a real API token, even a revoked one, to a test file. Use `ConvertTo-GitMeTestSecureString` from the test helpers with an obviously fake value (e.g. `'super-secret-token'`) when a test needs to exercise `-TokenSecure` or `ConvertTo-GitMePlainText`.
 
 ## Submitting Your Change
 

@@ -1,0 +1,33 @@
+# Checks that a pull request can be squash-merged into a well-formed history:
+# its title must be a Conventional Commits header (it becomes the commit on
+# main that the version bump and changelog read) and its branch must follow
+# Conventional Branch 1.1.0. Rules: src/data/Conventions.psd1.
+name: PR conventions
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  conventions:
+    name: PR title and branch name
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the title and the branch name
+        shell: powershell
+        env:
+          # Untrusted input goes through the environment, never into the script.
+          GITME_PR_TITLE: ${{ github.event.pull_request.title }}
+          GITME_BRANCH_NAME: ${{ github.head_ref }}
+        run: .\build\Test-Conventions.ps1

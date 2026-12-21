@@ -21,8 +21,8 @@
             Write-GitMeLog -Level Warn -Message "Tag v$PackVersion exists — deleting (-Force set)."
             $del = Invoke-GitMeNative @('tag', '-d', "v$PackVersion")
             if ($del.ExitCode -ne 0) {
-                Write-GitMeLog -Level Warn -Message 'Could not delete existing tag; skipping tag creation.'
-                return
+                $detail = ($del.Output -join ' ').Trim()
+                throw "Could not delete the existing tag v$PackVersion (exit $($del.ExitCode))$(if ($detail) { ": $detail" })"
             }
         }
         else {
@@ -35,11 +35,9 @@
     $tagMessage = "Release v$PackVersion`n`nInitial release of $RepoName.`nAuthor: $author"
 
     $tag = Invoke-GitMeNative @('tag', '-a', "v$PackVersion", '-m', $tagMessage)
-    if ($tag.ExitCode -eq 0) {
-        Write-GitMeLog -Level Success -Message "Tag v$PackVersion created."
+    if ($tag.ExitCode -ne 0) {
+        $detail = ($tag.Output -join ' ').Trim()
+        throw "git tag failed for v$PackVersion (exit $($tag.ExitCode))$(if ($detail) { ": $detail" })"
     }
-    else {
-        # Non-fatal: tag creation can fail if there are no commits yet
-        Write-GitMeLog -Level Warn -Message "Failed to create tag v$PackVersion."
-    }
+    Write-GitMeLog -Level Success -Message "Tag v$PackVersion created."
 }

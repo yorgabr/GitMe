@@ -13,6 +13,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
 
         Mock -ModuleName GitMe Test-GitMePrerequisite {}
         Mock -ModuleName GitMe Get-GitMeConfig { '' }
+        Mock -ModuleName GitMe Get-GitMeConfig { 'default@example.invalid' } -ParameterFilter { $Key -eq 'user.email' }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult }
         Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'fatal: No names found' -ExitCode 128 } -ParameterFilter {
             $Arguments[0] -eq 'describe'
@@ -117,12 +118,20 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             }
         }
 
-        It 'falls back to the Windows user name and no e-mail' {
+        It 'falls back to the Windows user name' {
             Invoke-Gitme -Path $script:Target
 
             Should -Invoke -CommandName New-GitMeInitialCommit -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $DevName -eq $env:USERNAME -and $DevEmail -eq ''
+                $DevName -eq $env:USERNAME -and $DevEmail -eq 'default@example.invalid'
             }
+        }
+
+        It 'throws before changing anything when no e-mail address can be found (R05)' {
+            Mock -ModuleName GitMe Get-GitMeConfig { '' } -ParameterFilter { $Key -eq 'user.email' }
+
+            { Invoke-Gitme -Path $script:Target } | Should -Throw -ExpectedMessage 'No e-mail address for the commit author*'
+
+            Should -Invoke -CommandName Initialize-GitMeRepository -ModuleName GitMe -Times 0 -Exactly
         }
 
         It '-NoLocalConfig leaves the local git configuration alone' {

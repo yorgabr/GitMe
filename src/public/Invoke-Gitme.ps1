@@ -188,6 +188,12 @@ Examples:
 
         Write-GitMeLog -Level Debug -Message "Resolved identity: name='$devName' email='$devEmail'"
 
+        # git refuses to commit without an author e-mail; fail before
+        # touching anything instead of halfway through.
+        if (-not $devEmail) {
+            throw "No e-mail address for the commit author: pass -UserEmail or set 'git config --global user.email'."
+        }
+
         # Version resolution — attempt to read from existing tags first
         $describeResult = Invoke-GitMeNative @('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*')
 

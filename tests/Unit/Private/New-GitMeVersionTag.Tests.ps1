@@ -32,16 +32,13 @@ Describe 'New-GitMeVersionTag' -Tag 'Unit' {
             }
         }
 
-        It 'only warns when git tag fails' {
+        It 'throws with the git output when git tag fails (R05)' {
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'fatal: Failed to resolve HEAD' -ExitCode 128 } -ParameterFilter {
                 $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-a'
             }
 
-            { InModuleScope GitMe { New-GitMeVersionTag -PackVersion '1.0.0' -RepoName 'repo' -Confirm:$false } } | Should -Not -Throw
-
-            Should -Invoke -CommandName Write-GitMeLog -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $Level -eq 'Warn' -and $Message -eq 'Failed to create tag v1.0.0.'
-            }
+            { InModuleScope GitMe { New-GitMeVersionTag -PackVersion '1.0.0' -RepoName 'repo' -Confirm:$false } } |
+                Should -Throw -ExpectedMessage '*git tag failed for v1.0.0 (exit 128): fatal: Failed to resolve HEAD*'
         }
     }
 
@@ -72,17 +69,15 @@ Describe 'New-GitMeVersionTag' -Tag 'Unit' {
             }
         }
 
-        It 'skips creation when the old tag cannot be deleted' {
-            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -ExitCode 1 } -ParameterFilter {
+        It 'throws, and creates nothing, when the old tag cannot be deleted (R05)' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'error: tag locked' -ExitCode 1 } -ParameterFilter {
                 $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-d'
             }
 
-            InModuleScope GitMe { New-GitMeVersionTag -PackVersion '1.0.0' -RepoName 'repo' -Force -Confirm:$false }
+            { InModuleScope GitMe { New-GitMeVersionTag -PackVersion '1.0.0' -RepoName 'repo' -Force -Confirm:$false } } |
+                Should -Throw -ExpectedMessage '*Could not delete the existing tag v1.0.0 (exit 1): error: tag locked*'
 
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[1] -eq '-a' }
-            Should -Invoke -CommandName Write-GitMeLog -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $Level -eq 'Warn' -and $Message -like 'Could not delete existing tag*'
-            }
         }
     }
 

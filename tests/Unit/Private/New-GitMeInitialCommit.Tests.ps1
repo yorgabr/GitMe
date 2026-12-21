@@ -78,16 +78,13 @@ Describe 'New-GitMeInitialCommit' -Tag 'Unit' {
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[0] -eq 'commit' }
         }
 
-        It 'only warns when git commit fails (current behaviour, see R05)' {
+        It 'throws with the git output when git commit fails (R05)' {
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'Author identity unknown' -ExitCode 128 } -ParameterFilter {
                 $Arguments[0] -eq 'commit'
             }
 
-            { InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '1.0.0' } } | Should -Not -Throw
-
-            Should -Invoke -CommandName Write-GitMeLog -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $Level -eq 'Warn' -and $Message -like 'Nothing to commit or commit failed*'
-            }
+            { InModuleScope GitMe { New-GitMeInitialCommit -RepoName 'repo' -PackVersion '1.0.0' } } |
+                Should -Throw -ExpectedMessage '*git commit failed (exit 128): Author identity unknown*'
         }
 
         It 'stages and commits nothing when the repository already has commits (R06)' {

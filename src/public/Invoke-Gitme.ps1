@@ -151,7 +151,7 @@ Examples:
     # tag, or a half-wired remote behind.
     $rollbackState = [ordered]@{
         TargetDirCreated = -not $targetDirPreexisted
-        GitDirPreexisted = Test-Path '.git'
+        GitDirPreexisted = Test-Path -LiteralPath '.git'
         TagName          = $null
         RemoteAdded      = $false
         LocalBarePath    = $null
@@ -348,8 +348,8 @@ Examples:
                     # safe (and desirable) to delete wholesale if a later step
                     # in this run fails, including if New-LocalRepository
                     # itself throws partway through its own work.
-                    $localBarePath = Join-Path $RemotePath "$RepoName.git"
-                    if (-not (Test-Path (Join-Path $localBarePath 'HEAD'))) {
+                    $localBarePath = Join-Path -Path $RemotePath -ChildPath "$RepoName.git"
+                    if (-not (Test-Path -LiteralPath (Join-Path -Path $localBarePath -ChildPath 'HEAD'))) {
                         $rollbackState.LocalBarePath = $localBarePath
                     }
 
@@ -425,9 +425,9 @@ Examples:
             else { $manual.Add("remove the local remote 'origin' by hand (git remote remove origin)") }
         }
 
-        if ($rollbackState.LocalBarePath -and (Test-Path $rollbackState.LocalBarePath)) {
+        if ($rollbackState.LocalBarePath -and (Test-Path -LiteralPath $rollbackState.LocalBarePath)) {
             Remove-Item -LiteralPath $rollbackState.LocalBarePath -Recurse -Force -ErrorAction SilentlyContinue
-            if (-not (Test-Path $rollbackState.LocalBarePath)) { $undone.Add("removed the freshly created bare repository '$($rollbackState.LocalBarePath)'") }
+            if (-not (Test-Path -LiteralPath $rollbackState.LocalBarePath)) { $undone.Add("removed the freshly created bare repository '$($rollbackState.LocalBarePath)'") }
             else { $manual.Add("remove the bare repository '$($rollbackState.LocalBarePath)' by hand") }
         }
 
@@ -447,7 +447,7 @@ Examples:
                 # Directory pre-existed but .git did not: only the repository
                 # this run created needs to go, not the surrounding folder.
                 Remove-Item -LiteralPath (Join-Path $target '.git') -Recurse -Force -ErrorAction SilentlyContinue
-                if (-not (Test-Path (Join-Path $target '.git'))) { $undone.Add("removed the newly initialized .git folder in '$target'") }
+                if (-not (Test-Path -LiteralPath (Join-Path -Path $target -ChildPath '.git'))) { $undone.Add("removed the newly initialized .git folder in '$target'") }
                 else { $manual.Add("remove the '.git' folder in '$target' by hand") }
             }
         }

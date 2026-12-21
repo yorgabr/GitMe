@@ -31,7 +31,7 @@
     # array (Count = 0/1/n) on every PowerShell edition this module targets.
     # Source: about_Arrays (Microsoft Learn) — array subexpression operator.
     $items = @(
-        Get-ChildItem -Path (Get-Location) -Force |
+        Get-ChildItem -LiteralPath (Get-Location).Path -Force |
             Where-Object { $_.Name -ne '.git' }
     )
 

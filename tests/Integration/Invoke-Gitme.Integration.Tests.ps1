@@ -92,6 +92,19 @@ Describe 'Invoke-Gitme end to end' -Tag 'Integration' {
         Invoke-GitMeTestGit -Repository $bare -Arguments @('symbolic-ref', 'HEAD') | Should -BeExactly 'refs/heads/main'
     }
 
+    It 'handles a folder whose name has wildcard characters (R14)' {
+        $project = New-ProjectFolder -Name 'project [draft]'
+        $remote = Join-Path -Path $TestDrive -ChildPath 'nas-brackets'
+
+        $run = Invoke-GitMeConsoleCapture -ScriptBlock {
+            Invoke-Gitme -Path $project -Provider Local -RemotePath $remote -PackVersion '0.4.0' @Identity
+        }
+
+        $run.Exception | Should -BeNullOrEmpty
+        $bare = Join-Path -Path $remote -ChildPath 'project [draft].git'
+        Invoke-GitMeTestGit -Repository $bare -Arguments @('tag', '-l') | Should -BeExactly 'v0.4.0'
+    }
+
     It 'initializes, commits and tags locally when no remote is requested' {
         $project = New-ProjectFolder -Name 'local-only'
 

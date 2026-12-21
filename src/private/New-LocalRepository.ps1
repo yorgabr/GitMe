@@ -13,7 +13,7 @@
 
     Write-GitMeLog -Level Info -Message "Configuring local/CIFS remote at '$RemotePath'..."
 
-    if (-not (Test-Path $RemotePath)) {
+    if (-not (Test-Path -LiteralPath $RemotePath)) {
         try {
             New-Item -ItemType Directory -Path $RemotePath -Force | Out-Null
             Write-GitMeLog -Level Success -Message "Created remote directory: $RemotePath"
@@ -24,13 +24,13 @@
         }
     }
 
-    $barePath = Join-Path $RemotePath "$RepoName.git"
-    if (-not (Test-Path (Join-Path $barePath 'HEAD'))) {
+    $barePath = Join-Path -Path $RemotePath -ChildPath "$RepoName.git"
+    if (-not (Test-Path -LiteralPath (Join-Path -Path $barePath -ChildPath 'HEAD'))) {
         try {
             $null = New-Item -ItemType Directory -Path $barePath -Force
 
             try {
-                Push-Location $barePath
+                Push-Location -LiteralPath $barePath
                 $init = Invoke-GitMeNative @('init', '--bare', "--initial-branch=$Branch")
                 if ($init.ExitCode -ne 0) { throw 'git init --bare failed' }
                 Write-GitMeLog -Level Success -Message "Initialised bare repository: $barePath"
@@ -52,7 +52,7 @@
         $barePath
     }
     else {
-        $full = (Resolve-Path $barePath).Path
+        $full = (Resolve-Path -LiteralPath $barePath).Path
         if ($full -match '^[A-Za-z]:') {
             'file:///' + ($full -replace '\\', '/')
         }

@@ -5,8 +5,8 @@
 
 # Orchestration tests: every collaborator is mocked, so these pin down what
 # Invoke-Gitme asks for and in which order, including its rollback.
-# Tests tagged 'Characterization' pin CURRENT behaviour that the plan changes
-# later; the finding id in the name says which fix will rewrite them.
+# A finding id in a test name (R01, R05, ...) marks the regression test of
+# that fix.
 Describe 'Invoke-Gitme' -Tag 'Unit' {
     BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog { $script:Logs.Add([pscustomobject]@{ Level = $Level; Message = $Message }) }

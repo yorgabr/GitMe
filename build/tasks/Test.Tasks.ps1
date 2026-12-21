@@ -52,12 +52,15 @@ task Test {
             throw "$($result.FailedCount) test(s) failed."
         }
 
-        [xml]$coverage = Get-Content -LiteralPath $coveragePath -Raw
-        $counter = $coverage.report.counter | Where-Object { $_.type -eq 'INSTRUCTION' }
-        $covered = [int]$counter.covered
-        $total = $covered + [int]$counter.missed
-        $percent = if ($total -gt 0) { [math]::Round(($covered / $total) * 100, 2) } else { 100 }
-        Write-Build -Color Cyan -Text "Code coverage: $percent % ($covered / $total instructions)"
+        # Use Pester's own figure instead of re-parsing the JaCoCo file: the
+        # number that gates the build is the one Pester prints. A missing
+        # figure is an error, never a pass.
+        $coverage = $result.CodeCoverage
+        if ($null -eq $coverage -or $coverage.CommandsAnalyzedCount -eq 0) {
+            throw 'Pester reported no code coverage data; refusing to pass the coverage gate.'
+        }
+        $percent = [math]::Round([double]$coverage.CoveragePercent, 2)
+        Write-Build -Color Cyan -Text "Code coverage: $percent % ($($coverage.CommandsExecutedCount) / $($coverage.CommandsAnalyzedCount) commands)"
 
         $threshold = [double]$testSettings.CoverageThreshold
         if ($percent -lt $threshold) {

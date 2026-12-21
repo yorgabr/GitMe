@@ -255,6 +255,42 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         }
     }
 
+    Context 'Nested repositories (R11)' {
+        BeforeAll {
+            $script:Outer = 'C:/work/outer-repository'
+        }
+
+        It 'refuses to create a repository inside another work tree' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output $script:Outer } -ParameterFilter {
+                ($Arguments -join ' ') -eq 'rev-parse --show-toplevel'
+            }
+
+            { Invoke-Gitme -Path $script:Target } | Should -Throw -ExpectedMessage "*inside the work tree of '$($script:Outer)'*"
+
+            Should -Invoke -CommandName Initialize-GitMeRepository -ModuleName GitMe -Times 0 -Exactly
+        }
+
+        It 'creates it anyway with -AllowNested' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output $script:Outer } -ParameterFilter {
+                ($Arguments -join ' ') -eq 'rev-parse --show-toplevel'
+            }
+
+            { Invoke-Gitme -Path $script:Target -AllowNested } | Should -Not -Throw
+
+            Should -Invoke -CommandName Initialize-GitMeRepository -ModuleName GitMe -Times 1 -Exactly
+        }
+
+        It 'does not look for an outer work tree when the target is a repository already' {
+            $null = New-Item -ItemType Directory -Path (Join-Path -Path $script:Target -ChildPath '.git')
+
+            Invoke-Gitme -Path $script:Target
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter {
+                ($Arguments -join ' ') -eq 'rev-parse --show-toplevel'
+            }
+        }
+    }
+
     Context 'Local remote branch' {
         It 'creates the bare repository on the branch the project is on (R10)' {
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'trunk' } -ParameterFilter {

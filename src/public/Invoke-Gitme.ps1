@@ -51,6 +51,11 @@
 
         [string]$ApiBaseUrl,
         [switch]$NoLocalConfig,
+
+        # Create the repository even when the target folder sits inside
+        # another repository's work tree (a nested repository).
+        [switch]$AllowNested,
+
         [switch]$Version,
         [switch]$Help,
         [switch]$VerboseOutput,
@@ -94,6 +99,7 @@ Versioning:
 
 Config:
   -NoLocalConfig         Do not write local git user.name / user.email
+  -AllowNested           Allow a repository inside another repository's work tree
   -VerboseOutput         Print INFO and SUCCESS messages
   -Verbose               Print DEBUG messages in addition to all other levels
   -Version               Show version and exit
@@ -178,6 +184,17 @@ Examples:
 
         # Prerequisites
         Test-GitMePrerequisite
+
+        # Inside another work tree, describe would read the outer tags and
+        # config the outer local settings, and a nested repository would be
+        # created silently. Refuse unless asked.
+        if (-not $rollbackState.GitDirPreexisted -and -not $AllowNested) {
+            $topLevel = Invoke-GitMeNative @('rev-parse', '--show-toplevel')
+            $outerRoot = (@($topLevel.Output) -join '').Trim()
+            if ($topLevel.ExitCode -eq 0 -and $outerRoot) {
+                throw "'$target' is inside the work tree of '$outerRoot'. Pass -AllowNested to create a nested repository anyway."
+            }
+        }
 
         # Identity fallback chain: explicit param > git config > environment
         $defaultName = Get-GitMeConfig 'user.name'

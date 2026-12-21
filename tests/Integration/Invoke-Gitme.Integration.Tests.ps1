@@ -119,6 +119,20 @@ Describe 'Invoke-Gitme end to end' -Tag 'Integration' {
         Invoke-GitMeTestGit -Repository $project -Arguments @('rev-list', '--count', 'HEAD') | Should -BeExactly '1'
     }
 
+    It 'refuses a folder inside another repository and leaves both untouched (R11)' {
+        $outer = New-ProjectFolder -Name 'outer-repository'
+        $null = Invoke-GitMeConsoleCapture -ScriptBlock { Invoke-Gitme -Path $outer -PackVersion '1.0.0' @Identity }
+        $inner = Join-Path -Path $outer -ChildPath 'inner'
+        $null = New-Item -ItemType Directory -Path $inner
+        Set-Content -LiteralPath (Join-Path -Path $inner -ChildPath 'notes.txt') -Value 'x'
+
+        $run = Invoke-GitMeConsoleCapture -ScriptBlock { Invoke-Gitme -Path $inner -PackVersion '2.0.0' @Identity }
+
+        $run.Exception | Should -Not -BeNullOrEmpty
+        Test-Path -LiteralPath (Join-Path -Path $inner -ChildPath '.git') | Should -BeFalse
+        Invoke-GitMeTestGit -Repository $outer -Arguments @('tag', '-l') | Should -BeExactly 'v1.0.0'
+    }
+
     It 'rolls back the tag and the .git folder it created when the hosted API rejects the request' {
         $project = New-ProjectFolder -Name 'rejected'
 

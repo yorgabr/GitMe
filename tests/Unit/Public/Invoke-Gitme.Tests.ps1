@@ -315,7 +315,12 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             $script:TagListCalls = 0
             Mock -ModuleName GitMe Invoke-GitMeNative {
                 $script:TagListCalls++
-                if ($script:TagListCalls -gt 1) { New-GitMeNativeResult -Output 'v0.1.0' } else { New-GitMeNativeResult }
+                if ($script:TagListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'v0.1.0'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
             } -ParameterFilter { $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-l' }
             Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }
 
@@ -341,7 +346,12 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             $script:TagListCalls = 0
             Mock -ModuleName GitMe Invoke-GitMeNative {
                 $script:TagListCalls++
-                if ($script:TagListCalls -gt 1) { New-GitMeNativeResult -Output 'v0.1.0' } else { New-GitMeNativeResult }
+                if ($script:TagListCalls -gt 1) {
+                    New-GitMeNativeResult -Output 'v0.1.0'
+                }
+                else {
+                    New-GitMeNativeResult
+                }
             } -ParameterFilter { $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-l' }
             Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -ExitCode 1 } -ParameterFilter {
                 $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-d'

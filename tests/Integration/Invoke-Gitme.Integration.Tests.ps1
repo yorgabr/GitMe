@@ -1,4 +1,7 @@
-﻿BeforeAll {
+﻿[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'BeforeAll variables are consumed by the It blocks.')]
+param()
+
+BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\Helpers\GitMe.TestHelpers.psm1') -Force -Global
     Import-GitMeTestModule
 
@@ -21,6 +24,7 @@
     $Identity = @{ UserName = 'gitme-test-user'; UserEmail = 'test@gitme.invalid'; Confirm = $false }
 
     function New-ProjectFolder {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test fixture under TestDrive.')]
         param([Parameter(Mandatory)][string]$Name)
         $path = Join-Path -Path $TestDrive -ChildPath "work\$Name"
         $null = New-Item -ItemType Directory -Path $path -Force
@@ -53,10 +57,16 @@ Describe 'Invoke-Gitme end to end' -Tag 'Integration' {
         $project = New-ProjectFolder -Name $name
         $bare = New-GitMeTestRepository -Path (Join-Path -Path $script:RemoteRoot -ChildPath "$name.git") -Bare
 
-        $run = Invoke-GitMeConsoleCapture -ScriptBlock {
-            Invoke-Gitme -Path $project -Provider $Provider -CreateRemote -Token 'fake-token' `
-                -ApiBaseUrl "$($script:Api.Url)$ApiPath" -PackVersion '1.0.0' @Identity
+        $invoke = @{
+            Path = $project
+            Provider = $Provider
+            CreateRemote = $true
+            Token = 'fake-token'
+            ApiBaseUrl = "$($script:Api.Url)$ApiPath"
+            PackVersion = '1.0.0'
         }
+
+        $run = Invoke-GitMeConsoleCapture -ScriptBlock { Invoke-Gitme @invoke @Identity }
 
         $run.Exception | Should -BeNullOrEmpty
         Invoke-GitMeTestGit -Repository $bare -Arguments @('log', '-1', '--format=%s', 'main') | Should -BeExactly 'feat: initial commit'

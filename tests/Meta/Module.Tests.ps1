@@ -21,12 +21,13 @@ BeforeDiscovery {
         'Invoke-Gitme|Parameters'            = 'D03'
     }
 
+    $isFunction = { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }
     $functions = @(
         foreach ($file in (Get-ChildItem -LiteralPath $source -Filter '*.ps1' -File -Recurse)) {
             $tokens = $null
             $errors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
-            foreach ($definition in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
+            foreach ($definition in $ast.FindAll($isFunction, $false)) {
                 @{ Name = $definition.Name; File = $file.Name; Finding = $nounDebt[$definition.Name] }
             }
         }
@@ -64,12 +65,13 @@ BeforeAll {
             ForEach-Object { $_.BaseName } |
             Sort-Object
     )
+    $isFunction = { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }
     $script:SourceFunctions = @(
         foreach ($file in (Get-ChildItem -LiteralPath $script:Source -Filter '*.ps1' -File -Recurse)) {
             $tokens = $null
             $errors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
-            $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false) |
+            $ast.FindAll($isFunction, $false) |
                 ForEach-Object { $_.Name }
         }
     )

@@ -1,26 +1,25 @@
-﻿#Requires -Version 5.1
-<#
-.SYNOPSIS
-    Invoke-Gitme initializes a Git repository, optionally creates a remote, and pushes it.
+﻿function Invoke-Gitme {
+    <#
+    .SYNOPSIS
+        Invoke-Gitme initializes a Git repository, optionally creates a remote, and pushes it.
 
-.DESCRIPTION
-    Idempotent, convention-driven Git repository bootstrapper supporting GitHub, GitLab,
-    and local/CIFS remotes. Compatible with Windows PowerShell 5.1 and PowerShell 7+.
+    .DESCRIPTION
+        Idempotent, convention-driven Git repository bootstrapper supporting GitHub, GitLab,
+        and local/CIFS remotes. Runs on Windows PowerShell 5.1.
 
-.EXAMPLE
-    Invoke-Gitme -UserName jdoe -RepoName myproject -Provider GitHub -VerboseOutput
+    .EXAMPLE
+        Invoke-Gitme -UserName jdoe -RepoName myproject -Provider GitHub -VerboseOutput
 
-.EXAMPLE
-    Invoke-Gitme -Provider Local -RemotePath '\\nas\git' -RepoName myproject -Force
+    .EXAMPLE
+        Invoke-Gitme -Provider Local -RemotePath '\\nas\git' -RepoName myproject -Force
 
-.EXAMPLE
-    Invoke-Gitme -Path C:\Projects\Foo -Verbose
+    .EXAMPLE
+        Invoke-Gitme -Path C:\Projects\Foo -Verbose
 
-.EXAMPLE
-    $secure = Read-Host -AsSecureString -Prompt 'GitHub token'
-    Invoke-Gitme -RepoName myproject -Provider GitHub -CreateRemote -TokenSecure $secure
-#>
-function Invoke-Gitme {
+    .EXAMPLE
+        $secure = Read-Host -AsSecureString -Prompt 'GitHub token'
+        Invoke-Gitme -RepoName myproject -Provider GitHub -CreateRemote -TokenSecure $secure
+    #>
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
     param(
         [string]$Path = (Get-Location),

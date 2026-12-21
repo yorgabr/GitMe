@@ -44,8 +44,10 @@
         # --- Correctness and security --------------------------------------
         PSAvoidUsingCmdletAliases                      = @{
             Enable    = $true
-            # Invoke-Build's task DSL is made of aliases by design.
-            allowlist = @('task', 'exec', 'assert', 'equals', 'property', 'requires', 'use', 'print', 'remove')
+            # Invoke-Build is itself an alias (to Invoke-Build.ps1) and its task
+            # DSL is made of aliases by design. Without this list the formatter
+            # would replace them with absolute paths into .tools.
+            allowlist = @('Invoke-Build', 'task', 'exec', 'assert', 'equals', 'property', 'requires', 'use', 'print', 'remove')
         }
         PSAvoidUsingPlainTextForPassword               = @{ Enable = $true }
         PSAvoidUsingConvertToSecureStringWithPlainText = @{ Enable = $true }

@@ -1,8 +1,11 @@
-# Build outputs
-package/
-coverage.xml
-test-results.xml
-*.nupkg
+# Build output (single output directory, see build/build.settings.psd1)
+/out/
+
+# Build dependencies vendored by build/Bootstrap.ps1
+/.tools/
+
+# Legacy build output location; must never be committed again
+/packages/
 
 # PowerShell
 *.ps1.xml

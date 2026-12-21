@@ -30,7 +30,7 @@
     }
 
     Test         = @{
-        CoverageThreshold = 80
+        CoverageThreshold = 85
         CoverageFormat    = 'JaCoCo'
         ResultFormat      = 'NUnitXml'
         Verbosity         = 'Detailed'

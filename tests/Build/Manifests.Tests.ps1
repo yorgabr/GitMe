@@ -3,9 +3,9 @@
     Guards against bug #3 (Winget/Scoop manifests shipping a literal
     "PLACEHOLDER" hash) and bug #4 (broken docs/LICENSE.md link) recurring.
 #>
-Describe "Release manifest templates - placeholder contract (bug #3)" {
+Describe "Release manifest templates - placeholder contract (bug #3)" -Tag 'Build' {
     BeforeAll {
-        $ManifestRoot = Join-Path $PSScriptRoot "..\manifests"
+        $ManifestRoot = Join-Path $PSScriptRoot "..\..\manifests"
         $script:WingetTemplate = Get-Content (Join-Path $ManifestRoot 'winget\GitMe.yaml') -Raw
         $script:ScoopTemplate  = Get-Content (Join-Path $ManifestRoot 'scoop\gitme.json') -Raw
     }
@@ -28,13 +28,13 @@ Describe "Release manifest templates - placeholder contract (bug #3)" {
     }
 }
 
-Describe "Package task substitution logic - characterization (bug #3)" {
+Describe "Package task substitution logic - characterization (bug #3)" -Tag 'Build' {
     # Exercises the exact -replace pipeline used by the 'Package' Invoke-Build
     # task against a copy of the real templates in-memory, without running
     # Compress-Archive/Get-FileHash/the full build — keeping this fast while
     # still proving the substitution leaves no token behind.
     BeforeAll {
-        $ManifestRoot = Join-Path $PSScriptRoot "..\manifests"
+        $ManifestRoot = Join-Path $PSScriptRoot "..\..\manifests"
         $script:FakeVersion = '9.9.9'
         $script:FakeHash    = ('AB' * 32) # 64 hex chars, same shape as a real SHA-256
     }

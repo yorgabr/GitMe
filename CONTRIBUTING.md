@@ -21,13 +21,12 @@ git clone https://github.com/YOUR_USERNAME/GitMe.git
 cd GitMe
 ```
 
-Install the build dependencies by running the bootstrap script. This script checks for Invoke-Build, Pester, PSScriptAnalyzer, and the other modules required by the pipeline, installing anything that is missing:
+You do not install the build tools yourself. `build.ps1`, the single entry point for local builds and CI, runs `build\Bootstrap.ps1` first. It downloads the exact versions pinned in `build\requirements.psd1` (Invoke-Build, Pester, PSScriptAnalyzer, platyPS and PSResourceGet) from the PowerShell Gallery into the repository's `.tools\` folder. It needs no administrator rights, never touches your own module folders, and skips anything already present. Behind a corporate proxy, pass `-Proxy` (and `-ProxyUseDefaultCredentials` if the proxy authenticates you):
 
 ```powershell
-.\.build\dependencies.ps1
+.\build.ps1 -Task Clean
+.\build.ps1 -Task Clean -Proxy http://proxy.example:8080 -ProxyUseDefaultCredentials
 ```
-
-If the script reports that everything is already installed, you are ready. If it installs new modules, you may need to restart your PowerShell session so that the module paths refresh.
 
 ## Understanding the Layout
 
@@ -35,9 +34,9 @@ The repository is organised so that every file has a single, obvious home. The `
 
 The `tests` folder mirrors the source structure by concern rather than by one-file-per-function: broad suites such as `GitMe.Unit.Tests.ps1` and `GitMe.Integration.Tests.ps1` sit alongside focused, single-purpose suites such as `Regression.Tests.ps1`, `Security.Tests.ps1`, `New-LocalRepository.Tests.ps1`, `Package.Manifest.Tests.ps1`, `VersionScript.Tests.ps1`, and `Register-GitMeArgumentCompleter.Tests.ps1`. `Module.Tests.ps1`-style files verify that the module loads and that private helpers behave correctly in isolation. `Invoke-Gitme.Tests.ps1` treats the public function as a black box, ensuring that the orchestration works end to end. When you fix a bug, add a `Describe` block naming the defect (see `Regression.Tests.ps1` for the pattern) so future contributors can see at a glance which regression a test protects against.
 
-The `.build` folder contains the Invoke-Build tasks, the PSScriptAnalyzer settings, the dependency bootstrapper, and the version-bump script (`version.ps1`, which dot-sources `src\private\Get-GitMeVersionFromCommit.ps1` rather than keeping its own copy of the Conventional Commits rules). You rarely need to touch these files unless you are changing the pipeline itself.
+The `build` folder holds the build configuration and tooling. `build.settings.psd1` is the single source of truth for paths, the coverage threshold and output encoding; `requirements.psd1` pins the build dependencies; `Bootstrap.ps1` vendors them; `tasks\*.Tasks.ps1` defines the Invoke-Build tasks and `lib\Build.Helpers.ps1` their shared helpers; `version.ps1` and `changelog.ps1` dot-source `src\private` rather than keeping their own copies of the Conventional Commits rules. The analyzer and formatter rules live in `PSScriptAnalyzerSettings.psd1` at the repository root, and encoding rules in `.editorconfig`: UTF-8 with BOM for PowerShell files, UTF-8 without BOM for everything else. You rarely need to touch these files unless you are changing the pipeline itself.
 
-The `scripts` folder holds `Install-GitMe.ps1` (the idempotent local/dev installer you run from a cloned working copy) and `install.ps1` (the templated one-liner installer downloaded from a tagged release via `irm ... | iex`). The `manifests` folder contains the Winget and Scoop package definition templates, which are rendered by the `Package` Invoke-Build task — `{{VERSION}}` and `{{HASH}}` tokens are substituted with the real tag version and the release archive's SHA-256 at packaging time. `CONTRIBUTING.md`, `LICENSE.md`, and `README.md` live at the repository root.
+The `scripts` folder holds `Install-GitMe.ps1` (the idempotent local/dev installer you run from a cloned working copy) and `install.ps1` (the templated one-liner installer downloaded from a tagged release via `irm ... | iex`). The `manifests` folder contains the Winget and Scoop package definition templates, which are rendered by the `Package` build task — `{{VERSION}}` and `{{HASH}}` tokens are substituted with the real tag version and the release archive's SHA-256 at packaging time. `CONTRIBUTING.md`, `LICENSE.md`, and `README.md` live at the repository root.
 
 ## Making a Change
 
@@ -64,14 +63,14 @@ If your change introduces a breaking change, append a `!` after the type or scop
 Before pushing anything, run the full build on your machine. From the repository root, type:
 
 ```powershell
-Invoke-Build
+.\build.ps1
 ```
 
-This executes the default task chain: Clean, Format, Analyze, Security, Test, Build, and Package. If any step fails, the build stops and tells you exactly what went wrong. Fix the issue, run `Invoke-Build` again, and repeat until everything is green.
+This executes the default task chain: Clean, FormatCheck, Analyze, Security, Test and Package (which builds the module first). If any step fails, the build stops and tells you exactly what went wrong. Fix the issue, run `.\build.ps1` again, and repeat until everything is green. To run a single task, name it: `.\build.ps1 -Task Test`.
 
-The Test task is strict but not absolute: it runs every test in the `tests` folder and measures code coverage, and the build fails if coverage drops below **80%** (see `$minimumCoverage` in `.build\build.tasks.ps1`). This is not bureaucracy; it is how we guarantee that the module behaves predictably on every supported platform. Write a test for every logical branch you add, including error paths, and aim to keep new code close to fully covered even though the enforced floor is 80%. Use Pester's `Mock` command to replace external dependencies such as `git`, `Invoke-RestMethod`, and filesystem cmdlets. This keeps the suite fast and deterministic.
+The Test task is strict but not absolute: it runs every test in the `tests` folder and measures code coverage, and the build fails if coverage drops below **80%** (see `Test.CoverageThreshold` in `build\build.settings.psd1`). This is not bureaucracy; it is how we guarantee that the module behaves predictably on every supported platform. Write a test for every logical branch you add, including error paths, and aim to keep new code close to fully covered even though the enforced floor is 80%. Use Pester's `Mock` command to replace external dependencies such as `git`, `Invoke-RestMethod`, and filesystem cmdlets. This keeps the suite fast and deterministic.
 
-If you changed formatting, the Format task may modify files in place. Review those changes with `git diff` and commit them separately so that the diff remains readable.
+The default chain never rewrites your files: FormatCheck only reports the files that differ from the formatter output. Run `.\build.ps1 -Task Format` to rewrite them in place, review the result with `git diff`, and commit it separately so that the diff remains readable.
 
 ## Writing Tests
 
@@ -89,7 +88,7 @@ Never commit a real API token, even a revoked one, to a test file. Use `ConvertT
 
 ## Submitting Your Change
 
-Push your branch to your fork and open a pull request against the upstream `main` branch. The pull-request template will ask for a summary, a list of changes, and a checklist. Fill it out honestly. The checklist includes items such as "I ran Invoke-Build locally and it passed" and "I added tests for the branches I introduced or changed." These are not suggestions; they are requirements.
+Push your branch to your fork and open a pull request against the upstream `main` branch. The pull-request template will ask for a summary, a list of changes, and a checklist. Fill it out honestly. The checklist includes items such as "I ran .\build.ps1 locally and it passed" and "I added tests for the branches I introduced or changed." These are not suggestions; they are requirements.
 
 Once the pull request is open, the continuous-integration pipeline will run on GitHub Actions. It repeats the same steps you ran locally, but on a clean `windows-latest` runner (which already has Windows PowerShell 5.1 and PowerShell 7 preinstalled — see GitHub's documentation on GitHub-hosted runners), ensuring that your change does not depend on anything specific to your machine. If the pipeline fails, click into the logs, read the error, fix it, and push again. There is no shame in a red build; every contributor has been there.
 

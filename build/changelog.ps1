@@ -17,11 +17,11 @@ param(
 
 . (Join-Path $ProjectRoot 'src\private\Invoke-GitMeNative.ps1')
 
-$describeResult = Invoke-GitMeNative @('describe', '--tags', '--abbrev=0')
+$describeResult = Invoke-GitMeNative -Arguments @('describe', '--tags', '--abbrev=0')
 $latestTag = if ($describeResult.ExitCode -eq 0) { $describeResult.Output } else { $null }
 $range = if ($latestTag) { "$latestTag..HEAD" } else { 'HEAD' }
 
-$logResult = Invoke-GitMeNative @('log', $range, '--pretty=format:%s')
+$logResult = Invoke-GitMeNative -Arguments @('log', $range, '--pretty=format:%s')
 if ($logResult.ExitCode -ne 0 -or -not $logResult.Output) {
     Write-Warning "No commits found in range '$range' — nothing to add to CHANGELOG.md."
     return
@@ -29,8 +29,8 @@ if ($logResult.ExitCode -ne 0 -or -not $logResult.Output) {
 
 $breaking = [System.Collections.Generic.List[string]]::new()
 $features = [System.Collections.Generic.List[string]]::new()
-$fixes    = [System.Collections.Generic.List[string]]::new()
-$other    = [System.Collections.Generic.List[string]]::new()
+$fixes = [System.Collections.Generic.List[string]]::new()
+$other = [System.Collections.Generic.List[string]]::new()
 
 foreach ($subject in $logResult.Output) {
     if ($subject -match '^[a-z]+(\(.+\))?!:' -or $subject -match 'BREAKING CHANGE') {
@@ -85,5 +85,6 @@ else {
     $newContent = $header + $entry.ToString()
 }
 
-Set-Content -Path $changelogPath -Value $newContent -Encoding UTF8
-Write-Host "CHANGELOG.md updated for v$Version." -ForegroundColor Green
+# Markdown is written as UTF-8 without BOM (see .editorconfig).
+[IO.File]::WriteAllText($changelogPath, $newContent, [Text.UTF8Encoding]::new($false))
+Write-Information -MessageData "CHANGELOG.md updated for v$Version." -InformationAction Continue

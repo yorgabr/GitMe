@@ -1,4 +1,6 @@
-﻿BeforeAll {
+﻿#pester:no-parallel
+# Runs sequentially: it redirects [Console]::Out, which is process-wide (R16).
+BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\Helpers\GitMe.TestHelpers.psm1') -Force -Global
     Import-GitMeTestModule
 }

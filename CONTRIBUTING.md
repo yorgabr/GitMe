@@ -83,6 +83,12 @@ Before pushing anything, run the full build on your machine. From the repository
 
 This executes the default task chain: Clean, FormatCheck, Analyze, Security, Test and Package (which builds the module first). If any step fails, the build stops and tells you exactly what went wrong. Fix the issue, run `.\build.ps1` again, and repeat until everything is green. To run a single task, name it: `.\build.ps1 -Task Test`.
 
+While you iterate on code, `.\build.ps1 -Task QuickTest` runs only the unit tests, without coverage and without the integration suite, in a fraction of the time. It is a shortcut, not a gate: run the full `.\build.ps1` before you push.
+
+Test files run in parallel, one per runspace (`Test.Parallel` in `build\build.settings.psd1`). A file that touches process-wide state, such as `[Console]::Out`, environment variables or the process's current directory, must start with a `#pester:no-parallel` line so that it runs on its own after the parallel batch.
+
+Builds load .NET assemblies (Pester's among them) that cannot be unloaded from a session. After a dependency version changes, run the build in a fresh process: `powershell.exe -NoProfile -File .\build.ps1`.
+
 The Test task is strict but not absolute: it runs every test in the `tests` folder and measures code coverage, and the build fails if coverage drops below the threshold set by `Test.CoverageThreshold` in `build\build.settings.psd1`. This is not bureaucracy; it is how we guarantee that the module behaves predictably on every supported platform. Write a test for every logical branch you add, including error paths, and aim to keep new code close to fully covered even though the enforced floor is lower. Use Pester's `Mock` command to replace external dependencies such as `git`, `Invoke-RestMethod`, and filesystem cmdlets. This keeps the suite fast and deterministic.
 
 The default chain never rewrites your files: FormatCheck only reports the files that differ from the formatter output. Run `.\build.ps1 -Task Format` to rewrite them in place, review the result with `git diff`, and commit it separately so that the diff remains readable.

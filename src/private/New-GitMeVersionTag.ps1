@@ -1,5 +1,5 @@
 ﻿function New-GitMeVersionTag {
-    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)][string]$PackVersion,
         [Parameter(Mandatory)][string]$RepoName,
@@ -7,8 +7,9 @@
         [string]$DevEmail,
         [switch]$Force
     )
-    # ConfirmImpact = 'High': under -Force this function can delete an
-    # existing annotated tag, which is a destructive, hard-to-recover action.
+    # Medium, not High: with the default ConfirmPreference ('High') a High
+    # impact prompted on every ordinary run. The destructive step, deleting
+    # an existing tag under -Force, gets its own ShouldProcess below.
     if (-not $PSCmdlet.ShouldProcess("v$PackVersion", 'Create annotated git tag')) { return }
 
     Write-GitMeLog -Level Info -Message "Tagging repository as v$PackVersion..."
@@ -16,6 +17,7 @@
     $existing = (Invoke-GitMeNative @('tag', '-l', "v$PackVersion")).Output
     if ($existing) {
         if ($Force) {
+            if (-not $PSCmdlet.ShouldProcess("v$PackVersion", 'Delete the existing tag before recreating it')) { return }
             Write-GitMeLog -Level Warn -Message "Tag v$PackVersion exists — deleting (-Force set)."
             $del = Invoke-GitMeNative @('tag', '-d', "v$PackVersion")
             if ($del.ExitCode -ne 0) {

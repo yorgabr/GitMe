@@ -209,14 +209,8 @@ function Invoke-BuildPester {
     # with the same name.
     Get-Module -Name $Context.ModuleName -All | Remove-Module -Force -ErrorAction SilentlyContinue
 
-    # TEMPORARY, removed with the fix for R03 (New-GitMeVersionTag declares
-    # ConfirmImpact = 'High', so every call prompts). Only the global
-    # preference reaches the code under test, and only in this runspace:
-    # parallel workers start with the defaults, so the tests pass
-    # -Confirm:$false explicitly where it matters.
-    $savedConfirmPreference = Get-Variable -Name 'ConfirmPreference' -Scope Global -ValueOnly
+    # Debug output from the code under test would flood the report.
     $savedDebugPreference = Get-Variable -Name 'DebugPreference' -Scope Global -ValueOnly
-    Set-Variable -Name 'ConfirmPreference' -Scope Global -Value 'None'
     Set-Variable -Name 'DebugPreference' -Scope Global -Value 'SilentlyContinue'
 
     try {
@@ -257,7 +251,6 @@ function Invoke-BuildPester {
         $result
     }
     finally {
-        Set-Variable -Name 'ConfirmPreference' -Scope Global -Value $savedConfirmPreference
         Set-Variable -Name 'DebugPreference' -Scope Global -Value $savedDebugPreference
     }
 }

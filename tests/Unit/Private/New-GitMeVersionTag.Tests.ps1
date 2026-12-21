@@ -3,8 +3,8 @@
     Import-GitMeTestModule
 }
 
-# ConfirmImpact is 'High' (R03), so every call passes -Confirm:$false
-# explicitly instead of relying on the Test task's ConfirmPreference override.
+# Calls pass -Confirm:$false so the tests never depend on the session's
+# ConfirmPreference.
 Describe 'New-GitMeVersionTag' -Tag 'Unit' {
     BeforeAll {
         Mock -ModuleName GitMe Write-GitMeLog {}
@@ -84,6 +84,22 @@ Describe 'New-GitMeVersionTag' -Tag 'Unit' {
                 $Level -eq 'Warn' -and $Message -like 'Could not delete existing tag*'
             }
         }
+    }
+
+    It 'declares a ConfirmImpact below the default ConfirmPreference, so ordinary runs never prompt (R03)' {
+        $metadata = InModuleScope GitMe { [System.Management.Automation.CommandMetadata]::new((Get-Command -Name New-GitMeVersionTag)) }
+
+        $metadata.ConfirmImpact | Should -Be ([System.Management.Automation.ConfirmImpact]::Medium)
+    }
+
+    It 'deletes nothing under -WhatIf, even with -Force' {
+        Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'v1.0.0' } -ParameterFilter {
+            $Arguments[0] -eq 'tag' -and $Arguments[1] -eq '-l'
+        }
+
+        InModuleScope GitMe { New-GitMeVersionTag -PackVersion '1.0.0' -RepoName 'repo' -Force -WhatIf }
+
+        Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter { $Arguments[1] -in '-a', '-d' }
     }
 
     It 'changes nothing under -WhatIf' {

@@ -255,12 +255,14 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             Should -Invoke -CommandName Add-GitMeRemote -ModuleName GitMe -Times 0 -Exactly
         }
 
-        It 'still creates a missing target folder (R07)' -Tag 'Characterization' {
+        It 'crashes on a missing target folder instead of reporting what it would do (R07)' -Tag 'Characterization' {
+            # New-Item honours -WhatIf and returns nothing, and reading
+            # .FullName from that fails under StrictMode.
             $missing = Join-Path -Path $TestDrive -ChildPath 'whatif-target'
 
-            Invoke-Gitme -Path $missing -WhatIf
+            { Invoke-Gitme -Path $missing -WhatIf } | Should -Throw -ErrorId '*PropertyNotFoundStrict*'
 
-            Test-Path -LiteralPath $missing | Should -BeTrue
+            Test-Path -LiteralPath $missing | Should -BeFalse
         }
     }
 
@@ -396,7 +398,8 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
         It 'loses the original error when a step before the remote fails (R01)' -Tag 'Characterization' {
             Mock -ModuleName GitMe New-GitMeInitialCommit { throw 'commit exploded' }
 
-            { Invoke-Gitme -Path $script:Target } | Should -Throw -ExpectedMessage '*remoteInfo*has not been set*'
+            # Matched by error id: the message is localized (pt-BR on Windows in Portuguese).
+            { Invoke-Gitme -Path $script:Target } | Should -Throw -ErrorId '*VariableIsUndefined*'
 
             @($script:Logs | Where-Object Level -EQ 'Error').Count | Should -Be 0
         }

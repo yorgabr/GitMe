@@ -117,7 +117,21 @@ Once the pull request is open, the continuous-integration pipeline will run on G
 
 A maintainer will review your pull request as soon as possible. Reviewers may ask questions, request changes, or suggest alternatives. This is a conversation, not an interrogation. Respond to each comment, either by making the requested change or by explaining why you chose a different approach. Once the reviewer is satisfied and the pipeline is green, your change will be merged.
 
-After merge, your squashed commit is what the release process reads: its type decides whether the next release is a major, minor or patch version, using the same logic as `-AutoBump`. Release automation (a release pull request that bumps the version and the changelog, then tags and publishes on merge) is being rebuilt; until it lands, the maintainer cuts releases.
+After merge, your squashed commit is what the release process reads: its type decides whether the next release is a major, minor or patch version, using the same parser as `-AutoBump`, and its description becomes a line of the changelog.
+
+## Releasing
+
+Releases follow the release pull request model, in `.github/workflows/release.yml`; maintainers run it, contributors never need to.
+
+1. Run the **Release** workflow from the Actions tab. `bump` is `auto` by default, which reads the commits since the last `vX.Y.Z` tag: a breaking change gives a major release, a `feat` a minor one, a `fix` or `perf` a patch. `patch`, `minor` or `major` force a level, but never one below what the commits need. `dry_run` is on by default: the run computes the version and the changelog section, then tests and packages them and uploads the result as artifacts, without pushing or publishing anything. Run it again with `dry_run` off to open the pull request `release/vX.Y.Z`, which changes only `src/GitMe.psd1` and `CHANGELOG.md`.
+2. Review the pull request like any other. Correct the changelog section there if needed; it is never edited after the release.
+3. Merge it. The same workflow tests and packages the merge commit, attests the provenance of the release assets, tags the commit, creates the GitHub release with the changelog section as its notes, publishes to the PowerShell Gallery, updates the Scoop bucket and opens the pull request in `microsoft/winget-pkgs`. A failed job can be re-run: every step skips what an earlier run already did.
+
+The first release is the exception to step 1: with no version tag yet, it keeps the version in the manifest (1.0.0) and its changelog section lists the whole history. A change to `src/GitMe.psd1` that does not come from a release pull request (an exported command, a tag) publishes nothing, because only the release pull request adds the version's changelog section.
+
+The same steps run locally, without publishing: `.\build.ps1 -Task Bump, ReleaseNotes -Bump auto` writes the version, the changelog section and `out\release-notes.md`, and `.\build.ps1 -Task ReleaseCheck` tells whether the manifest version still needs a release. Undo the local changes with `git restore src/GitMe.psd1 CHANGELOG.md` (or delete `CHANGELOG.md` if it did not exist).
+
+The workflow needs three secrets. `RELEASE_TOKEN` is a fine-grained token with Contents and Pull requests (read and write) on this repository and Contents (read and write) on the Scoop bucket repository; a pull request opened with the workflow's own `GITHUB_TOKEN` would not run the required checks. `PSGALLERY_API_KEY` is a PowerShell Gallery API key, stored in the `release` environment. `WINGET_TOKEN` is a classic token with the `public_repo` scope, which `wingetcreate` needs.
 
 ## Code of Conduct
 

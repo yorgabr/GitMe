@@ -415,6 +415,9 @@ function Get-BuildTemplateToken {
         RELEASE_URL        = "$($psData.ProjectUri)/releases/download/v$version"
         LICENSE            = $distribution.License
         PACKAGE_IDENTIFIER = $distribution.WingetPackageIdentifier
+        COMMAND            = $distribution.Command
+        # A YAML list: Winget tags are lowercase, without spaces.
+        WINGET_TAGS        = (@($psData.Tags) | ForEach-Object { '  - ' + $_.ToLowerInvariant() }) -join "`n"
     }
 }
 

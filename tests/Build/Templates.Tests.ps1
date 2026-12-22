@@ -32,11 +32,14 @@ Describe 'Expand-BuildTemplate' -Tag 'Build' {
 }
 
 Describe 'Package templates' -Tag 'Build' {
-    It 'renders <Template> without unknown tokens' -ForEach @(
-        @{ Template = 'winget\GitMe.yaml' }
-        @{ Template = 'scoop\gitme.json' }
-    ) {
-        { Get-RenderedTemplate -RelativePath $Template } | Should -Not -Throw
+    It 'renders every template without unknown tokens, in its name or its text' {
+        $templateRoot = $script:Context.Paths.Templates.TrimEnd('\') + '\'
+        foreach ($template in (Get-ChildItem -LiteralPath $script:Context.Paths.Templates -File -Recurse)) {
+            $relative = $template.FullName.Substring($templateRoot.Length)
+
+            { Expand-BuildTemplate -Text $relative -Token $script:Tokens } | Should -Not -Throw
+            { Get-RenderedTemplate -RelativePath $relative } | Should -Not -Throw
+        }
     }
 
     It 'renders the Scoop manifest as JSON that names this version, archive and hash' {
@@ -56,12 +59,47 @@ Describe 'Package templates' -Tag 'Build' {
         $scoop.PSObject.Properties.Name | Should -Not -Contain 'extract_dir'
         $scoop.autoupdate.hash.url | Should -BeExactly '$baseurl/SHA256SUMS'
     }
+}
 
-    It 'renders the Winget manifest with this version, archive and hash' {
-        $winget = Get-RenderedTemplate -RelativePath 'winget\GitMe.yaml'
+# Multi-file manifests, as microsoft/winget-pkgs expects (P03).
+Describe 'Winget manifests' -Tag 'Build' {
+    BeforeAll {
+        $script:Identifier = $script:Context.Settings.Distribution.WingetPackageIdentifier
+        $script:Winget = @{
+            version   = Get-RenderedTemplate -RelativePath 'winget\{{PACKAGE_IDENTIFIER}}.yaml'
+            installer = Get-RenderedTemplate -RelativePath 'winget\{{PACKAGE_IDENTIFIER}}.installer.yaml'
+            locale    = Get-RenderedTemplate -RelativePath 'winget\{{PACKAGE_IDENTIFIER}}.locale.en-US.yaml'
+        }
+    }
 
-        $winget | Should -Match "(?m)^PackageVersion: $([regex]::Escape($script:Context.ModuleVersion))$"
-        $winget | Should -Match "(?m)^\s+InstallerSha256: $($script:FakeHash)$"
-        $winget | Should -Match "(?m)^PackageIdentifier: $([regex]::Escape($script:Context.Settings.Distribution.WingetPackageIdentifier))$"
+    It 'gives the <File> file its manifest type, this package and this version' -ForEach @(
+        @{ File = 'version'; Type = 'version' }
+        @{ File = 'installer'; Type = 'installer' }
+        @{ File = 'locale'; Type = 'defaultLocale' }
+    ) {
+        $text = $script:Winget[$File]
+
+        $text | Should -Match "(?m)^ManifestType: $Type$"
+        $text | Should -Match '(?m)^ManifestVersion: 1\.12\.0$'
+        $text | Should -Match "(?m)^PackageIdentifier: $([regex]::Escape($script:Identifier))$"
+        $text | Should -Match "(?m)^PackageVersion: $([regex]::Escape($script:Context.ModuleVersion))$"
+    }
+
+    It 'points the portable command at the launcher, not at the module manifest' {
+        $command = $script:Context.Settings.Distribution.Command
+
+        $script:Winget.installer | Should -Match "(?m)^  - RelativeFilePath: $command\.exe$"
+        $script:Winget.installer | Should -Match "(?m)^    PortableCommandAlias: $command$"
+        $script:Winget.installer | Should -Not -Match 'GitMe\.psd1'
+    }
+
+    It 'carries the archive URL and hash' {
+        $script:Winget.installer | Should -Match "(?m)^    InstallerUrl: .*/$([regex]::Escape($script:Tokens.ARCHIVE_NAME))$"
+        $script:Winget.installer | Should -Match "(?m)^    InstallerSha256: $($script:FakeHash)$"
+    }
+
+    It 'lists the module tags in lowercase' {
+        $script:Winget.locale | Should -Match '(?m)^  - git$'
+        $script:Winget.locale | Should -Match '(?m)^  - conventionalcommits$'
     }
 }

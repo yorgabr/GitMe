@@ -50,11 +50,13 @@ task Package Build, {
     Write-Build -Color Cyan -Text "Archive SHA-256: $archiveHash"
 
     # Every template under build/templates is rendered to the same relative
-    # path under out/; an unknown {{TOKEN}} fails the build.
+    # path under out/; tokens work in file names too (the Winget files are
+    # named after the package identifier). An unknown {{TOKEN}} fails the
+    # build.
     $tokens = Get-BuildTemplateToken -Context $context -ArchiveHash $archiveHash
     $templateRoot = $context.Paths.Templates.TrimEnd('\') + '\'
     foreach ($template in (Get-ChildItem -LiteralPath $context.Paths.Templates -File -Recurse)) {
-        $relative = $template.FullName.Substring($templateRoot.Length)
+        $relative = Expand-BuildTemplate -Text $template.FullName.Substring($templateRoot.Length) -Token $tokens
         $rendered = Expand-BuildTemplate -Text ([IO.File]::ReadAllText($template.FullName)) -Token $tokens
         Write-BuildTextFile -Path (Join-Path -Path $outputRoot -ChildPath $relative) -Value $rendered -Context $context
     }

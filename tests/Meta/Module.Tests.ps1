@@ -149,11 +149,11 @@ Describe 'Module manifest' -Tag 'Meta' {
         Test-Path -LiteralPath (Join-Path -Path $script:Root -ChildPath $fileName) | Should -BeTrue
     }
 
-    It 'has a real GUID, not the placeholder (pending R25)' -Skip {
+    It 'has a real GUID, not the placeholder (R25)' {
         $script:Manifest.GUID | Should -Not -Be 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
     }
 
-    It 'declares the Desktop edition only (pending R25)' -Skip {
+    It 'declares the Desktop edition only (R25)' {
         $script:Manifest.CompatiblePSEditions | Should -Be @('Desktop')
     }
 

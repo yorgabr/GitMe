@@ -48,17 +48,14 @@
         Write-GitMeLog -Level Info -Message "Bare repository already exists at $barePath"
     }
 
+    # The remote is the plain path (C:/share/repo.git or \\server\share\repo.git),
+    # never a file:// URL built by concatenation: such a URL is not
+    # percent-encoded, and git rejects one with spaces or brackets.
     $uri = if ($barePath -match '^\\') {
         $barePath
     }
     else {
-        $full = (Resolve-Path -LiteralPath $barePath).Path
-        if ($full -match '^[A-Za-z]:') {
-            'file:///' + ($full -replace '\\', '/')
-        }
-        else {
-            'file://' + ($full -replace '\\', '/')
-        }
+        (Resolve-Path -LiteralPath $barePath).Path -replace '\\', '/'
     }
     return [pscustomobject]@{ CloneUrl = $uri; HtmlUrl = $barePath; Provider = 'Local' }
 }

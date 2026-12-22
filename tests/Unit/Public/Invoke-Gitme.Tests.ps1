@@ -27,7 +27,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             [pscustomobject]@{ CloneUrl = "https://example.invalid/$Owner/$Name.git"; HtmlUrl = 'https://example.invalid'; Provider = $Provider }
         }
         Mock -ModuleName GitMe New-LocalRepository {
-            [pscustomobject]@{ CloneUrl = 'file:///C:/remote/repo.git'; HtmlUrl = 'C:\remote\repo.git'; Provider = 'Local' }
+            [pscustomobject]@{ CloneUrl = 'C:/remote/repo.git'; HtmlUrl = 'C:\remote\repo.git'; Provider = 'Local' }
         }
     }
 
@@ -250,7 +250,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
                 $RemotePath -eq $remote -and $RepoName -eq 'repo' -and $Branch -eq 'main'
             }
             Should -Invoke -CommandName Add-GitMeRemote -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $RemoteUrl -eq 'file:///C:/remote/repo.git'
+                $RemoteUrl -eq 'C:/remote/repo.git'
             }
         }
     }
@@ -495,7 +495,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             $bare = Join-Path -Path $remote -ChildPath 'repo.git'
             Mock -ModuleName GitMe New-LocalRepository {
                 $null = New-Item -ItemType Directory -Path $bare -Force
-                [pscustomobject]@{ CloneUrl = 'file:///unused'; HtmlUrl = $bare; Provider = 'Local' }
+                [pscustomobject]@{ CloneUrl = 'C:/unused.git'; HtmlUrl = $bare; Provider = 'Local' }
             }
             Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }
 
@@ -572,7 +572,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             $bare = Join-Path -Path $remote -ChildPath 'repo.git'
             Mock -ModuleName GitMe New-LocalRepository {
                 $null = New-Item -ItemType Directory -Path $bare -Force
-                [pscustomobject]@{ CloneUrl = 'file:///unused'; HtmlUrl = $bare; Provider = 'Local' }
+                [pscustomobject]@{ CloneUrl = 'C:/unused.git'; HtmlUrl = $bare; Provider = 'Local' }
             }
             Mock -ModuleName GitMe Remove-Item {}
             Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }

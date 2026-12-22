@@ -15,14 +15,14 @@ Describe 'New-LocalRepository' -Tag 'Unit' {
     }
 
     Context 'Local drive path' {
-        It 'creates the remote folder and the bare repository, then returns a file:/// URL' {
+        It 'creates the remote folder and the bare repository, then returns its plain path' {
             $result = InModuleScope GitMe -Parameters @{ Root = $script:RemoteRoot } {
                 param($Root)
                 New-LocalRepository -RemotePath $Root -RepoName 'repo'
             }
 
             Test-Path -LiteralPath $script:BarePath | Should -BeTrue
-            $result.CloneUrl | Should -BeExactly ('file:///' + ($script:BarePath -replace '\\', '/'))
+            $result.CloneUrl | Should -BeExactly ($script:BarePath -replace '\\', '/')
             $result.HtmlUrl | Should -BeExactly $script:BarePath
             $result.Provider | Should -BeExactly 'Local'
             Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {

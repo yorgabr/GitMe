@@ -44,6 +44,15 @@ Describe 'Package templates' -Tag 'Build' {
         $scoop.license | Should -BeExactly $script:Context.Settings.Distribution.License
     }
 
+    It 'installs the Scoop package as a PowerShell module, with no install script (P05)' {
+        $scoop = Get-RenderedTemplate -RelativePath 'scoop\gitme.json' | ConvertFrom-Json
+
+        $scoop.psmodule.name | Should -BeExactly $script:Context.ModuleName
+        $scoop.PSObject.Properties.Name | Should -Not -Contain 'installer'
+        $scoop.PSObject.Properties.Name | Should -Not -Contain 'extract_dir'
+        $scoop.autoupdate.hash.url | Should -BeExactly '$baseurl/SHA256SUMS'
+    }
+
     It 'renders the Winget manifest with this version, archive and hash' {
         $winget = Get-RenderedTemplate -RelativePath 'winget\GitMe.yaml'
 

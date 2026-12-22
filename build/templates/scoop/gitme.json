@@ -5,19 +5,16 @@
     "license": "{{LICENSE}}",
     "url": "{{RELEASE_URL}}/{{ARCHIVE_NAME}}",
     "hash": "{{HASH}}",
-    "extract_dir": "GitMe",
-    "installer": {
-        "script": [
-            "$moduleDir = Join-Path $env:USERPROFILE 'Documents\\WindowsPowerShell\\Modules\\GitMe\\{{VERSION}}'",
-            "New-Item -ItemType Directory -Path $moduleDir -Force | Out-Null",
-            "Copy-Item -Path \"$dir\\*\" -Destination $moduleDir -Recurse -Force",
-            "Write-Host 'GitMe installed. Import with: Import-Module GitMe'"
-        ]
+    "psmodule": {
+        "name": "{{MODULE_NAME}}"
     },
     "checkver": {
         "github": "{{PROJECT_URI}}"
     },
     "autoupdate": {
-        "url": "{{PROJECT_URI}}/releases/download/v$version/{{MODULE_NAME}}.$version.zip"
+        "url": "{{PROJECT_URI}}/releases/download/v$version/{{MODULE_NAME}}.$version.zip",
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
     }
 }

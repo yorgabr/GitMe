@@ -85,7 +85,7 @@ This executes the default task chain: Clean, FormatCheck, Analyze, Security, Tes
 
 While you iterate on code, `.\build.ps1 -Task QuickTest` runs only the unit tests, without coverage and without the integration suite, in a fraction of the time. It is a shortcut, not a gate: run the full `.\build.ps1` before you push.
 
-Test files run in parallel, one per runspace (`Test.Parallel` in `build\build.settings.psd1`). A file that touches process-wide state, such as `[Console]::Out`, environment variables or the process's current directory, must start with a `#pester:no-parallel` line so that it runs on its own after the parallel batch.
+Test files can run in parallel, one per runspace (`Test.Parallel` in `build\build.settings.psd1`). It is off by default because, measured, it made this suite slower. Still, a file that touches process-wide state, such as `[Console]::Out`, environment variables or the console encoding, must start with a `#pester:no-parallel` line, so that turning it on stays safe.
 
 Builds load .NET assemblies (Pester's among them) that cannot be unloaded from a session. After a dependency version changes, run the build in a fresh process: `powershell.exe -NoProfile -File .\build.ps1`.
 

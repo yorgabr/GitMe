@@ -536,6 +536,9 @@ function Get-BuildArchiveProblem {
 
     .PARAMETER ModuleName
         Module whose manifest must sit at the archive root.
+
+    .PARAMETER RequiredEntry
+        Further entries that must be present, with forward slashes.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -544,7 +547,9 @@ function Get-BuildArchiveProblem {
         [string]$Path,
 
         [Parameter(Mandatory)]
-        [string]$ModuleName
+        [string]$ModuleName,
+
+        [string[]]$RequiredEntry = @()
     )
 
     Add-Type -AssemblyName 'System.IO.Compression', 'System.IO.Compression.FileSystem'
@@ -563,6 +568,11 @@ function Get-BuildArchiveProblem {
     }
     if ($entries -notcontains "$ModuleName.psd1") {
         "$ModuleName.psd1 is not at the archive root"
+    }
+    foreach ($required in $RequiredEntry) {
+        if ($entries -notcontains $required) {
+            "$required is missing"
+        }
     }
     foreach ($entry in $entries) {
         if ($entry.Contains('\')) {
@@ -600,4 +610,45 @@ function Write-BuildChecksumFile {
         '{0}  {1}' -f (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $file.Name
     }
     Write-BuildTextFile -Path (Join-Path -Path $Folder -ChildPath 'SHA256SUMS') -Value ((@($lines) -join "`n") + "`n") -Context $Context
+}
+
+function New-BuildLauncher {
+    <#
+    .SYNOPSIS
+        Compiles the gitme.exe launcher with the .NET Framework's C# compiler.
+
+    .DESCRIPTION
+        csc.exe ships with the .NET Framework 4.x that every Windows 10/11
+        machine and GitHub's Windows runners have (C# 5), so building the
+        launcher needs no SDK.
+
+    .PARAMETER Source
+        C# source file.
+
+    .PARAMETER Destination
+        Executable to write.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Writes build output only.')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Source,
+
+        [Parameter(Mandatory)]
+        [string]$Destination
+    )
+
+    $compiler = Join-Path -Path ([System.Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) -ChildPath 'csc.exe'
+    if (-not (Test-Path -LiteralPath $compiler)) {
+        throw "The .NET Framework C# compiler was not found at '$compiler'."
+    }
+    $null = New-Item -ItemType Directory -Path (Split-Path -Path $Destination -Parent) -Force
+
+    # csc reports problems on stdout; 'Continue' keeps 5.1 from turning any
+    # stderr line into a terminating error before the exit code is read.
+    $ErrorActionPreference = 'Continue'
+    $output = & $compiler '/nologo' '/target:exe' '/optimize+' '/platform:anycpu' "/out:$Destination" $Source 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "csc failed (exit $LASTEXITCODE): $((@($output) | ForEach-Object { "$_" }) -join ' ')"
+    }
 }

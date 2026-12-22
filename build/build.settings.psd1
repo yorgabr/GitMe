@@ -11,6 +11,7 @@
         Output    = 'out'
         Docs      = 'docs'
         Templates = 'build\templates'
+        Launcher  = 'build\launcher\GitMe.Launcher.cs'
         Tools     = '.tools'
         Analyzer  = 'PSScriptAnalyzerSettings.psd1'
     }
@@ -64,6 +65,9 @@
         # SPDX identifier, as the Winget and Scoop manifests require.
         License                 = 'GPL-3.0-or-later'
         WingetPackageIdentifier = 'YorgaBabuscan.GitMe'
+        # Command the Winget package puts on PATH: <Command>.exe at the
+        # archive root runs bin\<Command>.ps1.
+        Command                 = 'gitme'
     }
 
     Publish      = @{

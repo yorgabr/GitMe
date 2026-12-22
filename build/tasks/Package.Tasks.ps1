@@ -23,6 +23,10 @@ task Build {
     $null = New-Item -ItemType Directory -Path $moduleOutput -Force
     Copy-Item -Path (Join-Path -Path $context.Paths.Source -ChildPath '*') -Destination $moduleOutput -Recurse -Force
 
+    # The Winget command: <Command>.exe at the module root runs bin\<Command>.ps1.
+    $launcher = Join-Path -Path $moduleOutput -ChildPath "$($context.Settings.Distribution.Command).exe"
+    New-BuildLauncher -Source $context.Paths.Launcher -Destination $launcher
+
     Write-Build -Color Green -Text "Built $($context.ModuleName) $($context.ModuleVersion) in $moduleOutput"
 }
 
@@ -35,7 +39,8 @@ task Package Build, {
     $releaseFolder = Join-Path -Path $outputRoot -ChildPath 'release'
     $archivePath = Join-Path -Path $releaseFolder -ChildPath (Get-BuildArchiveName -Context $context)
     New-BuildArchive -Source $context.ModuleOutput -Destination $archivePath
-    $problems = @(Get-BuildArchiveProblem -Path $archivePath -ModuleName $context.ModuleName)
+    $command = $context.Settings.Distribution.Command
+    $problems = @(Get-BuildArchiveProblem -Path $archivePath -ModuleName $context.ModuleName -RequiredEntry @("$command.exe", "bin/$command.ps1"))
     if ($problems.Count -gt 0) {
         throw "Release archive layout is wrong: $($problems -join '; ')."
     }

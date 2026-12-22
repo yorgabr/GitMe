@@ -91,7 +91,7 @@ Builds load .NET assemblies (Pester's among them) that cannot be unloaded from a
 
 The Test task is strict but not absolute: it runs every test in the `tests` folder and measures code coverage, and the build fails if coverage drops below the threshold set by `Test.CoverageThreshold` in `build\build.settings.psd1`. This is not bureaucracy; it is how we guarantee that the module behaves predictably on every supported platform. Write a test for every logical branch you add, including error paths, and aim to keep new code close to fully covered even though the enforced floor is lower. Use Pester's `Mock` command to replace external dependencies such as `git`, `Invoke-RestMethod`, and filesystem cmdlets. This keeps the suite fast and deterministic.
 
-The default chain never rewrites your files: FormatCheck only reports the files that differ from the formatter output. Run `.\build.ps1 -Task Format` to rewrite them in place, review the result with `git diff`, and commit it separately so that the diff remains readable.
+The default chain never rewrites your files: FormatCheck only reports the files that differ from the formatter output. Format and FormatCheck split the files across background jobs, one per processor (`Quality.FormatWorkers` in `build\build.settings.psd1`); set it to `1` to format in the build session instead, for example where background jobs are not allowed. Run `.\build.ps1 -Task Format` to rewrite them in place, review the result with `git diff`, and commit it separately so that the diff remains readable.
 
 ## Writing Tests
 

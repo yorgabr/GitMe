@@ -254,3 +254,114 @@ function Invoke-BuildPester {
         Set-Variable -Name 'DebugPreference' -Scope Global -Value $savedDebugPreference
     }
 }
+
+function Invoke-BuildFormatter {
+    <#
+    .SYNOPSIS
+        Runs Invoke-Formatter over files, in parallel background jobs, and returns the files it would change.
+
+    .DESCRIPTION
+        Invoke-Formatter takes one script at a time and has no parallel
+        mode, and Windows PowerShell 5.1 has no ForEach-Object -Parallel.
+        The files are therefore split into batches, one per worker, and each
+        batch runs in a Start-Job: a separate powershell.exe process with its
+        own copy of PSScriptAnalyzer. Processes rather than runspaces,
+        because PSScriptAnalyzer keeps shared static state of its own.
+
+        Quality.FormatWorkers (build.settings.psd1) sets the number of
+        workers: 0 means one per processor, 1 formats in this session,
+        without jobs.
+
+    .PARAMETER Context
+        Object returned by Get-BuildContext.
+
+    .PARAMETER Path
+        Full paths of the files to format.
+
+    .OUTPUTS
+        One object (Path, Formatted) per file whose formatted text differs,
+        sorted by path.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$Context,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [string[]]$Path
+    )
+
+    if ($Path.Count -eq 0) {
+        return
+    }
+
+    $formatBatch = {
+        param(
+            [string]$AnalyzerManifest,
+            [string]$SettingsPath,
+            [string[]]$File
+        )
+
+        $ErrorActionPreference = 'Stop'
+        if ($AnalyzerManifest) {
+            Import-Module -Name $AnalyzerManifest -Force
+        }
+        $settings = Import-PowerShellDataFile -Path $SettingsPath
+        foreach ($item in $File) {
+            $content = [IO.File]::ReadAllText($item)
+            $formatted = Invoke-Formatter -ScriptDefinition $content -Settings $settings
+            if ($formatted -cne $content) {
+                [pscustomobject]@{ Path = $item; Formatted = $formatted }
+            }
+        }
+    }
+
+    $workers = [int]$Context.Settings.Quality.FormatWorkers
+    if ($workers -le 0) {
+        $workers = [Environment]::ProcessorCount
+    }
+    $workers = [Math]::Min($workers, $Path.Count)
+
+    if ($workers -le 1) {
+        # PSScriptAnalyzer is already imported in this session.
+        $results = @(& $formatBatch '' $Context.Paths.Analyzer $Path)
+    }
+    else {
+        $analyzer = Get-Module -Name 'PSScriptAnalyzer' | Select-Object -First 1
+        if (-not $analyzer) {
+            throw 'Import PSScriptAnalyzer (Import-BuildRequirement) before calling Invoke-BuildFormatter.'
+        }
+        $manifest = Join-Path -Path $analyzer.ModuleBase -ChildPath 'PSScriptAnalyzer.psd1'
+
+        # Round-robin, so every worker gets a similar mix of file sizes.
+        $batches = New-Object -TypeName 'System.Collections.Generic.List[string][]' -ArgumentList $workers
+        for ($i = 0; $i -lt $workers; $i++) {
+            $batches[$i] = [System.Collections.Generic.List[string]]::new()
+        }
+        for ($i = 0; $i -lt $Path.Count; $i++) {
+            $batches[$i % $workers].Add($Path[$i])
+        }
+
+        $jobs = @(
+            foreach ($batch in $batches) {
+                Start-Job -ScriptBlock $formatBatch -ArgumentList $manifest, $Context.Paths.Analyzer, $batch.ToArray()
+            }
+        )
+        try {
+            $results = @($jobs | Receive-Job -Wait -ErrorAction Stop)
+            $failed = @($jobs | Where-Object { $_.State -ne 'Completed' })
+            if ($failed.Count -gt 0) {
+                throw "$($failed.Count) formatter job(s) did not complete."
+            }
+        }
+        finally {
+            $jobs | Remove-Job -Force
+        }
+    }
+
+    $results |
+        Sort-Object -Property Path |
+        ForEach-Object { [pscustomobject]@{ Path = [string]$_.Path; Formatted = [string]$_.Formatted } }
+}

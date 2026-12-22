@@ -8,15 +8,10 @@ task Format {
     $context = Get-BuildContext -Root $BuildRoot
     Import-BuildRequirement -Name 'PSScriptAnalyzer' -Context $context
 
-    # Parse the settings once instead of once per file.
-    $settings = Import-PowerShellDataFile -Path $context.Paths.Analyzer
-    foreach ($file in (Get-BuildQualityFile -Context $context)) {
-        $content = [IO.File]::ReadAllText($file.FullName)
-        $formatted = Invoke-Formatter -ScriptDefinition $content -Settings $settings
-        if ($formatted -cne $content) {
-            Write-BuildTextFile -Path $file.FullName -Value $formatted -Context $context
-            Write-Build -Color Yellow -Text "Formatted $($file.FullName)"
-        }
+    $files = @((Get-BuildQualityFile -Context $context) | ForEach-Object { $_.FullName })
+    foreach ($change in (Invoke-BuildFormatter -Context $context -Path $files)) {
+        Write-BuildTextFile -Path $change.Path -Value $change.Formatted -Context $context
+        Write-Build -Color Yellow -Text "Formatted $($change.Path)"
     }
 }
 
@@ -25,17 +20,8 @@ task FormatCheck {
     $context = Get-BuildContext -Root $BuildRoot
     Import-BuildRequirement -Name 'PSScriptAnalyzer' -Context $context
 
-    # Parse the settings once instead of once per file.
-    $settings = Import-PowerShellDataFile -Path $context.Paths.Analyzer
-    $unformatted = @(
-        foreach ($file in (Get-BuildQualityFile -Context $context)) {
-            $content = [IO.File]::ReadAllText($file.FullName)
-            $formatted = Invoke-Formatter -ScriptDefinition $content -Settings $settings
-            if ($formatted -cne $content) {
-                $file.FullName
-            }
-        }
-    )
+    $files = @((Get-BuildQualityFile -Context $context) | ForEach-Object { $_.FullName })
+    $unformatted = @(Invoke-BuildFormatter -Context $context -Path $files | ForEach-Object { $_.Path })
 
     if ($unformatted.Count -gt 0) {
         $list = $unformatted -join "`n  "

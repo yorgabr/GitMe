@@ -27,6 +27,9 @@
         # Applied to the shipped module only: build scripts call Invoke-Build
         # and Pester commands that the Windows PowerShell 5.1 profile lacks.
         ModuleOnlyRules = @('PSUseCompatibleCommands', 'PSUseCompatibleTypes')
+        # Parallel formatter jobs for Format and FormatCheck: 0 means one per
+        # processor, 1 formats in the build session without jobs.
+        FormatWorkers   = 0
     }
 
     Test         = @{

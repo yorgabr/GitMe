@@ -27,7 +27,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             [pscustomobject]@{ CloneUrl = "https://example.invalid/$Owner/$Name.git"; HtmlUrl = 'https://example.invalid'; Provider = $Provider }
         }
         Mock -ModuleName GitMe New-LocalRepository {
-            [pscustomobject]@{ CloneUrl = 'file:///C:/remote/repo.git'; HtmlUrl = 'C:\remote\repo.git'; Provider = 'Local' }
+            [pscustomobject]@{ CloneUrl = 'C:/remote/repo.git'; HtmlUrl = 'C:\remote\repo.git'; Provider = 'Local' }
         }
     }
 
@@ -247,11 +247,59 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             Invoke-Gitme -Path $script:Target -Provider Local -RemotePath $remote -RepoName 'repo'
 
             Should -Invoke -CommandName New-LocalRepository -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $RemotePath -eq $remote -and $RepoName -eq 'repo'
+                $RemotePath -eq $remote -and $RepoName -eq 'repo' -and $Branch -eq 'main'
             }
             Should -Invoke -CommandName Add-GitMeRemote -ModuleName GitMe -Times 1 -Exactly -ParameterFilter {
-                $RemoteUrl -eq 'file:///C:/remote/repo.git'
+                $RemoteUrl -eq 'C:/remote/repo.git'
             }
+        }
+    }
+
+    Context 'Nested repositories (R11)' {
+        BeforeAll {
+            $script:Outer = 'C:/work/outer-repository'
+        }
+
+        It 'refuses to create a repository inside another work tree' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output $script:Outer } -ParameterFilter {
+                ($Arguments -join ' ') -eq 'rev-parse --show-toplevel'
+            }
+
+            { Invoke-Gitme -Path $script:Target } | Should -Throw -ExpectedMessage "*inside the work tree of '$($script:Outer)'*"
+
+            Should -Invoke -CommandName Initialize-GitMeRepository -ModuleName GitMe -Times 0 -Exactly
+        }
+
+        It 'creates it anyway with -AllowNested' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output $script:Outer } -ParameterFilter {
+                ($Arguments -join ' ') -eq 'rev-parse --show-toplevel'
+            }
+
+            { Invoke-Gitme -Path $script:Target -AllowNested } | Should -Not -Throw
+
+            Should -Invoke -CommandName Initialize-GitMeRepository -ModuleName GitMe -Times 1 -Exactly
+        }
+
+        It 'does not look for an outer work tree when the target is a repository already' {
+            $null = New-Item -ItemType Directory -Path (Join-Path -Path $script:Target -ChildPath '.git')
+
+            Invoke-Gitme -Path $script:Target
+
+            Should -Invoke -CommandName Invoke-GitMeNative -ModuleName GitMe -Times 0 -Exactly -ParameterFilter {
+                ($Arguments -join ' ') -eq 'rev-parse --show-toplevel'
+            }
+        }
+    }
+
+    Context 'Local remote branch' {
+        It 'creates the bare repository on the branch the project is on (R10)' {
+            Mock -ModuleName GitMe Invoke-GitMeNative { New-GitMeNativeResult -Output 'trunk' } -ParameterFilter {
+                ($Arguments -join ' ') -eq 'branch --show-current'
+            }
+
+            Invoke-Gitme -Path $script:Target -Provider Local -RemotePath (Join-Path -Path $TestDrive -ChildPath 'remotes') -RepoName 'repo'
+
+            Should -Invoke -CommandName New-LocalRepository -ModuleName GitMe -Times 1 -Exactly -ParameterFilter { $Branch -eq 'trunk' }
         }
     }
 
@@ -447,7 +495,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             $bare = Join-Path -Path $remote -ChildPath 'repo.git'
             Mock -ModuleName GitMe New-LocalRepository {
                 $null = New-Item -ItemType Directory -Path $bare -Force
-                [pscustomobject]@{ CloneUrl = 'file:///unused'; HtmlUrl = $bare; Provider = 'Local' }
+                [pscustomobject]@{ CloneUrl = 'C:/unused.git'; HtmlUrl = $bare; Provider = 'Local' }
             }
             Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }
 
@@ -524,7 +572,7 @@ Describe 'Invoke-Gitme' -Tag 'Unit' {
             $bare = Join-Path -Path $remote -ChildPath 'repo.git'
             Mock -ModuleName GitMe New-LocalRepository {
                 $null = New-Item -ItemType Directory -Path $bare -Force
-                [pscustomobject]@{ CloneUrl = 'file:///unused'; HtmlUrl = $bare; Provider = 'Local' }
+                [pscustomobject]@{ CloneUrl = 'C:/unused.git'; HtmlUrl = $bare; Provider = 'Local' }
             }
             Mock -ModuleName GitMe Remove-Item {}
             Mock -ModuleName GitMe Add-GitMeRemote { throw 'push exploded' }

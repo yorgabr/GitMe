@@ -23,9 +23,9 @@ $script:GitMeLogLevel = 'Info'
 # trigger a second module-load attempt, breaking Pester's InModuleScope contract.
 foreach ($folder in @('private', 'public')) {
     $folderPath = Join-Path $PSScriptRoot $folder
-    if (-not (Test-Path $folderPath)) { continue }
+    if (-not (Test-Path -LiteralPath $folderPath)) { continue }
 
-    $files = Get-ChildItem -Path $folderPath -Filter '*.ps1' -File |
+    $files = Get-ChildItem -LiteralPath $folderPath -Filter '*.ps1' -File |
         Sort-Object Name
 
     foreach ($file in $files) {

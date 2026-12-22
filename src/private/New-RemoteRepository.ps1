@@ -16,6 +16,10 @@
     # gate the remote creation before any network call is made.
     if (-not $PSCmdlet.ShouldProcess("$Provider/$Owner/$Name", 'Create remote repository')) { return }
 
+    # Windows PowerShell 5.1 can send a string body as ISO-8859-1, which
+    # corrupts names such as 'Instalação'. Send UTF-8 bytes and say so.
+    $jsonContentType = 'application/json; charset=utf-8'
+
     if ($Provider -eq 'GitHub') {
         $apiUrl = if ($ApiBaseUrl) { $ApiBaseUrl.TrimEnd('/') } else { 'https://api.github.com' }
         $visibility = if ($IsPrivate) { 'private' } else { 'public' }
@@ -41,7 +45,6 @@
         $headers = @{
             Authorization  = "Bearer $Token"
             Accept         = 'application/vnd.github.v3+json'
-            'Content-Type' = 'application/json'
         }
         $body = @{
             name        = $Name
@@ -51,7 +54,7 @@
         } | ConvertTo-Json
 
         try {
-            $response = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body $body -ErrorAction Stop
+            $response = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType $jsonContentType -ErrorAction Stop
             Write-GitMeLog -Level Success -Message "Repository created at $($response.html_url)"
             return [pscustomobject]@{
                 CloneUrl = $response.clone_url
@@ -95,7 +98,6 @@
         # namespace resolution happens server-side from -Owner/-Name.
         $headers = @{
             'PRIVATE-TOKEN' = $Token
-            'Content-Type'  = 'application/json'
         }
         $body = @{
             name                   = $Name
@@ -105,7 +107,7 @@
 
         $uri = "$apiUrl/projects"
         try {
-            $response = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body $body -ErrorAction Stop
+            $response = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType $jsonContentType -ErrorAction Stop
             Write-GitMeLog -Level Success -Message "Project created at $($response.web_url)"
             return [pscustomobject]@{
                 CloneUrl = $response.http_url_to_repo

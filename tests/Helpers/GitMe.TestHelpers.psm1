@@ -142,7 +142,9 @@ function New-GitMeTestGitInvoker {
         the way real git does (exit 128, 'fatal: No names found').
 
     .PARAMETER Log
-        Lines 'git log' prints.
+        Commit messages, newest first, one per element: header, then an
+        optional blank line and body. They are rendered the way
+        'git log --format=%s%x1f%b%x1e' prints them.
 
     .PARAMETER LogExitCode
         Exit code of 'git log'.
@@ -167,7 +169,19 @@ function New-GitMeTestGitInvoker {
     )
 
     $tag = $LatestTag
-    $lines = $Log
+    $records = foreach ($messageText in $Log) {
+        $parts = ($messageText -replace "`r`n", "`n").Split([char[]]"`n", 2)
+        $body = ''
+        if ($parts.Count -gt 1) {
+            $body = $parts[1].TrimStart("`n")
+        }
+        $parts[0] + [char]0x1f + $body + [char]0x1e
+    }
+    # git prints the records as text; Invoke-GitMeNative returns its lines.
+    $lines = @()
+    if ($Log.Count -gt 0) {
+        $lines = (@($records) -join "`n") -split "`n"
+    }
     $logExit = $LogExitCode
     $record = $Calls
 

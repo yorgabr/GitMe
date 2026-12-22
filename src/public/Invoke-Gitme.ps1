@@ -51,6 +51,11 @@
 
         [string]$ApiBaseUrl,
         [switch]$NoLocalConfig,
+
+        # Create the repository even when the target folder sits inside
+        # another repository's work tree (a nested repository).
+        [switch]$AllowNested,
+
         [switch]$Version,
         [switch]$Help,
         [switch]$VerboseOutput,
@@ -94,6 +99,7 @@ Versioning:
 
 Config:
   -NoLocalConfig         Do not write local git user.name / user.email
+  -AllowNested           Allow a repository inside another repository's work tree
   -VerboseOutput         Print INFO and SUCCESS messages
   -Verbose               Print DEBUG messages in addition to all other levels
   -Version               Show version and exit
@@ -145,7 +151,7 @@ Examples:
     # tag, or a half-wired remote behind.
     $rollbackState = [ordered]@{
         TargetDirCreated = -not $targetDirPreexisted
-        GitDirPreexisted = Test-Path '.git'
+        GitDirPreexisted = Test-Path -LiteralPath '.git'
         TagName          = $null
         RemoteAdded      = $false
         LocalBarePath    = $null
@@ -178,6 +184,17 @@ Examples:
 
         # Prerequisites
         Test-GitMePrerequisite
+
+        # Inside another work tree, describe would read the outer tags and
+        # config the outer local settings, and a nested repository would be
+        # created silently. Refuse unless asked.
+        if (-not $rollbackState.GitDirPreexisted -and -not $AllowNested) {
+            $topLevel = Invoke-GitMeNative @('rev-parse', '--show-toplevel')
+            $outerRoot = (@($topLevel.Output) -join '').Trim()
+            if ($topLevel.ExitCode -eq 0 -and $outerRoot) {
+                throw "'$target' is inside the work tree of '$outerRoot'. Pass -AllowNested to create a nested repository anyway."
+            }
+        }
 
         # Identity fallback chain: explicit param > git config > environment
         $defaultName = Get-GitMeConfig 'user.name'
@@ -316,9 +333,12 @@ Examples:
                 }
                 'Local' {
                     if (-not $RemotePath) { throw '-RemotePath is required when Provider is Local.' }
+                    $currentBranch = (@((Invoke-GitMeNative @('branch', '--show-current')).Output) -join '').Trim()
+                    if (-not $currentBranch) { $currentBranch = 'main' }
                     $localParams = @{
                         RemotePath = $RemotePath
                         RepoName   = $RepoName
+                        Branch     = $currentBranch
                     }
                     Write-GitMeLog -Level Debug -Message "Local bare repository path: '$RemotePath'"
 
@@ -328,8 +348,8 @@ Examples:
                     # safe (and desirable) to delete wholesale if a later step
                     # in this run fails, including if New-LocalRepository
                     # itself throws partway through its own work.
-                    $localBarePath = Join-Path $RemotePath "$RepoName.git"
-                    if (-not (Test-Path (Join-Path $localBarePath 'HEAD'))) {
+                    $localBarePath = Join-Path -Path $RemotePath -ChildPath "$RepoName.git"
+                    if (-not (Test-Path -LiteralPath (Join-Path -Path $localBarePath -ChildPath 'HEAD'))) {
                         $rollbackState.LocalBarePath = $localBarePath
                     }
 
@@ -405,9 +425,9 @@ Examples:
             else { $manual.Add("remove the local remote 'origin' by hand (git remote remove origin)") }
         }
 
-        if ($rollbackState.LocalBarePath -and (Test-Path $rollbackState.LocalBarePath)) {
+        if ($rollbackState.LocalBarePath -and (Test-Path -LiteralPath $rollbackState.LocalBarePath)) {
             Remove-Item -LiteralPath $rollbackState.LocalBarePath -Recurse -Force -ErrorAction SilentlyContinue
-            if (-not (Test-Path $rollbackState.LocalBarePath)) { $undone.Add("removed the freshly created bare repository '$($rollbackState.LocalBarePath)'") }
+            if (-not (Test-Path -LiteralPath $rollbackState.LocalBarePath)) { $undone.Add("removed the freshly created bare repository '$($rollbackState.LocalBarePath)'") }
             else { $manual.Add("remove the bare repository '$($rollbackState.LocalBarePath)' by hand") }
         }
 
@@ -427,7 +447,7 @@ Examples:
                 # Directory pre-existed but .git did not: only the repository
                 # this run created needs to go, not the surrounding folder.
                 Remove-Item -LiteralPath (Join-Path $target '.git') -Recurse -Force -ErrorAction SilentlyContinue
-                if (-not (Test-Path (Join-Path $target '.git'))) { $undone.Add("removed the newly initialized .git folder in '$target'") }
+                if (-not (Test-Path -LiteralPath (Join-Path -Path $target -ChildPath '.git'))) { $undone.Add("removed the newly initialized .git folder in '$target'") }
                 else { $manual.Add("remove the '.git' folder in '$target' by hand") }
             }
         }

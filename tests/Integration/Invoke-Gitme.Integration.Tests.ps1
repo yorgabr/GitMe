@@ -88,6 +88,21 @@ Describe 'Invoke-Gitme end to end' -Tag 'Integration' {
         $bare = Join-Path -Path $remote -ChildPath 'local-provider.git'
         Invoke-GitMeTestGit -Repository $bare -Arguments @('log', '-1', '--format=%s', 'main') | Should -BeExactly 'feat: initial commit'
         Invoke-GitMeTestGit -Repository $bare -Arguments @('tag', '-l') | Should -BeExactly 'v0.3.0'
+        # R10: a clone checks out main instead of warning about a missing HEAD.
+        Invoke-GitMeTestGit -Repository $bare -Arguments @('symbolic-ref', 'HEAD') | Should -BeExactly 'refs/heads/main'
+    }
+
+    It 'handles a folder whose name has wildcard characters (R14)' {
+        $project = New-ProjectFolder -Name 'project [draft]'
+        $remote = Join-Path -Path $TestDrive -ChildPath 'nas-brackets'
+
+        $run = Invoke-GitMeConsoleCapture -ScriptBlock {
+            Invoke-Gitme -Path $project -Provider Local -RemotePath $remote -PackVersion '0.4.0' @Identity
+        }
+
+        $run.Exception | Should -BeNullOrEmpty
+        $bare = Join-Path -Path $remote -ChildPath 'project [draft].git'
+        Invoke-GitMeTestGit -Repository $bare -Arguments @('tag', '-l') | Should -BeExactly 'v0.4.0'
     }
 
     It 'initializes, commits and tags locally when no remote is requested' {
@@ -115,6 +130,20 @@ Describe 'Invoke-Gitme end to end' -Tag 'Integration' {
         $second.Out | Should -Match 'skipping the initial commit'
         $second.Out | Should -Match 'Tag v1\.0\.0 already exists'
         Invoke-GitMeTestGit -Repository $project -Arguments @('rev-list', '--count', 'HEAD') | Should -BeExactly '1'
+    }
+
+    It 'refuses a folder inside another repository and leaves both untouched (R11)' {
+        $outer = New-ProjectFolder -Name 'outer-repository'
+        $null = Invoke-GitMeConsoleCapture -ScriptBlock { Invoke-Gitme -Path $outer -PackVersion '1.0.0' @Identity }
+        $inner = Join-Path -Path $outer -ChildPath 'inner'
+        $null = New-Item -ItemType Directory -Path $inner
+        Set-Content -LiteralPath (Join-Path -Path $inner -ChildPath 'notes.txt') -Value 'x'
+
+        $run = Invoke-GitMeConsoleCapture -ScriptBlock { Invoke-Gitme -Path $inner -PackVersion '2.0.0' @Identity }
+
+        $run.Exception | Should -Not -BeNullOrEmpty
+        Test-Path -LiteralPath (Join-Path -Path $inner -ChildPath '.git') | Should -BeFalse
+        Invoke-GitMeTestGit -Repository $outer -Arguments @('tag', '-l') | Should -BeExactly 'v1.0.0'
     }
 
     It 'rolls back the tag and the .git folder it created when the hosted API rejects the request' {

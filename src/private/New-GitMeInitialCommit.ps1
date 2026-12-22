@@ -31,7 +31,7 @@
     # array (Count = 0/1/n) on every PowerShell edition this module targets.
     # Source: about_Arrays (Microsoft Learn) — array subexpression operator.
     $items = @(
-        Get-ChildItem -Path (Get-Location) -Force |
+        Get-ChildItem -LiteralPath (Get-Location).Path -Force |
             Where-Object { $_.Name -ne '.git' }
     )
 
@@ -58,7 +58,7 @@
     Write-GitMeLog -Level Info    -Message 'Creating initial commit...'
     Write-GitMeLog -Level Debug   -Message "Commit message: $($message -replace "`n", ' | ')"
 
-    $commit = Invoke-GitMeNative @('commit', '-m', $message)
+    $commit = Invoke-GitMeNative -Arguments @('commit') -Message $message
 
     Write-GitMeLog -Level Debug -Message "git commit exit code: $($commit.ExitCode)"
     Write-GitMeLog -Level Debug -Message "git commit output: $($commit.Output -join ' ')"

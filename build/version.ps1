@@ -16,6 +16,7 @@ param([string]$CurrentVersion = '0.1.0')
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $RepoRoot 'src\private\Invoke-GitMeNative.ps1')
+. (Join-Path $RepoRoot 'src\private\Get-GitMeConvention.ps1')
 . (Join-Path $RepoRoot 'src\private\Get-GitMeVersionFromCommit.ps1')
 
 Get-GitMeVersionFromCommit -CurrentVersion $CurrentVersion

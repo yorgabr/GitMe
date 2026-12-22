@@ -11,7 +11,7 @@
         return
     }
 
-    if (Test-Path '.git') {
+    if (Test-Path -LiteralPath '.git') {
         if (-not $Force) {
             Write-GitMeLog -Level Info -Message 'Git repository already exists — skipping init.'
         }

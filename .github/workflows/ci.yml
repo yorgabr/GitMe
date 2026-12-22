@@ -2,7 +2,7 @@
 #
 # Every step calls build.ps1, so CI runs exactly what a developer runs
 # locally on Windows PowerShell 5.1, with the same pinned dependencies.
-# Release automation (bump, tag, publish) is added separately.
+# Releases (version bump, tag, publishing) run in release.yml.
 name: CI
 
 on:

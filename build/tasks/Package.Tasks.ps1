@@ -68,10 +68,18 @@ task Package Build, {
     Write-Build -Color Green -Text 'Packaging complete.'
 }
 
-# Synopsis: Publish the built module; the API key comes from the environment variable named in build.settings.psd1.
-task Publish Package, {
+# Synopsis: Publish out\<Module>\<Version> as built by Package; the API key comes from the environment variable named in build.settings.psd1.
+task Publish {
     $context = Get-BuildContext -Root $BuildRoot
     $publishSettings = $context.Settings.Publish
+
+    # Publish exactly what was packaged and attested instead of rebuilding:
+    # csc does not produce identical bytes twice, so a rebuilt gitme.exe
+    # would differ from the one in the release archive.
+    $manifest = Join-Path -Path $context.ModuleOutput -ChildPath "$($context.ModuleName).psd1"
+    if (-not (Test-Path -LiteralPath $manifest)) {
+        throw "No built module in $($context.ModuleOutput); run '.\build.ps1 -Task Package, Publish'."
+    }
 
     $apiKey = [Environment]::GetEnvironmentVariable($publishSettings.ApiKeyVariable)
     if ([string]::IsNullOrWhiteSpace($apiKey)) {
@@ -80,6 +88,12 @@ task Publish Package, {
 
     # PSResourceGet publishes from Windows PowerShell 5.1 without nuget.exe.
     Import-BuildRequirement -Name 'Microsoft.PowerShell.PSResourceGet' -Context $context
+    $published = Find-PSResource -Name $context.ModuleName -Version $context.ModuleVersion -Repository $publishSettings.Repository -ErrorAction SilentlyContinue
+    if ($published) {
+        # A re-run of the release workflow must not fail on what already worked.
+        Write-Build -Color Yellow -Text "$($context.ModuleName) $($context.ModuleVersion) is already on $($publishSettings.Repository)."
+        return
+    }
     Publish-PSResource -Path $context.ModuleOutput -Repository $publishSettings.Repository -ApiKey $apiKey
     Write-Build -Color Green -Text "Published $($context.ModuleName) $($context.ModuleVersion) to $($publishSettings.Repository)."
 }

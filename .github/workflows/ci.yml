@@ -91,7 +91,7 @@ jobs:
         with:
           name: package
           path: |
-            out/nuget/*.zip
+            out/release/*.zip
             out/winget/*.yaml
             out/scoop/*.json
             out/install.ps1

@@ -40,10 +40,14 @@ task Package Build, {
     $version = $context.ModuleVersion
     $outputRoot = $context.Paths.Output
 
-    $archiveFolder = Join-Path -Path $outputRoot -ChildPath 'nuget'
-    $null = New-Item -ItemType Directory -Path $archiveFolder -Force
-    $archivePath = Join-Path -Path $archiveFolder -ChildPath "$($context.ModuleName).$version.zip"
-    Compress-Archive -Path (Join-Path -Path $context.ModuleOutput -ChildPath '*') -DestinationPath $archivePath -Force
+    # Release assets (archive, checksums, installer) go to out\release.
+    $releaseFolder = Join-Path -Path $outputRoot -ChildPath 'release'
+    $archivePath = Join-Path -Path $releaseFolder -ChildPath (Get-BuildArchiveName -Context $context)
+    New-BuildArchive -Source $context.ModuleOutput -Destination $archivePath
+    $problems = @(Get-BuildArchiveProblem -Path $archivePath -ModuleName $context.ModuleName)
+    if ($problems.Count -gt 0) {
+        throw "Release archive layout is wrong: $($problems -join '; ')."
+    }
 
     # Winget and Scoop both verify the archive's SHA-256 before installing.
     $archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()

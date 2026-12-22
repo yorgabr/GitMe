@@ -12,7 +12,7 @@ task Clean {
     $null = New-Item -ItemType Directory -Path $context.Paths.Output -Force
 }
 
-# Synopsis: Copy the module into out\<Module>\<Version> and write checksums.json.
+# Synopsis: Copy the module into out\<Module>\<Version>.
 task Build {
     $context = Get-BuildContext -Root $BuildRoot
     $moduleOutput = $context.ModuleOutput
@@ -22,14 +22,6 @@ task Build {
     }
     $null = New-Item -ItemType Directory -Path $moduleOutput -Force
     Copy-Item -Path (Join-Path -Path $context.Paths.Source -ChildPath '*') -Destination $moduleOutput -Recurse -Force
-
-    # SHA-256 of every module file. TODO(P01): verification moves to a
-    # separately published SHA256SUMS asset.
-    $hashes = Get-ChildItem -LiteralPath $moduleOutput -Recurse -File |
-        Get-FileHash -Algorithm SHA256 |
-        Select-Object -Property Hash, @{ Name = 'Path'; Expression = { $_.Path.Replace($moduleOutput, '.') } }
-    $checksumsPath = Join-Path -Path $context.Paths.Output -ChildPath 'checksums.json'
-    Write-BuildTextFile -Path $checksumsPath -Value ($hashes | ConvertTo-Json) -Context $context
 
     Write-Build -Color Green -Text "Built $($context.ModuleName) $($context.ModuleVersion) in $moduleOutput"
 }
@@ -64,7 +56,11 @@ task Package Build, {
     }
 
     $installer = [IO.File]::ReadAllText((Join-Path -Path $context.Paths.Scripts -ChildPath 'install.ps1'))
-    Write-BuildTextFile -Path (Join-Path -Path $outputRoot -ChildPath 'install.ps1') -Value $installer.Replace('{{VERSION}}', $version) -Context $context
+    Write-BuildTextFile -Path (Join-Path -Path $releaseFolder -ChildPath 'install.ps1') -Value $installer.Replace('{{VERSION}}', $version) -Context $context
+
+    # Published next to the assets, never inside the archive: a checksum
+    # shipped in the file it protects proves nothing.
+    Write-BuildChecksumFile -Folder $releaseFolder -Context $context
 
     Write-Build -Color Green -Text 'Packaging complete.'
 }

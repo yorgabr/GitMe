@@ -559,3 +559,34 @@ function Get-BuildArchiveProblem {
         }
     }
 }
+
+function Write-BuildChecksumFile {
+    <#
+    .SYNOPSIS
+        Writes SHA256SUMS for every file in a folder, in the sha256sum format.
+
+    .DESCRIPTION
+        One line per file, '<lowercase hash>  <file name>', sorted by name,
+        LF line endings, UTF-8 without BOM: what 'sha256sum -c', Scoop's
+        autoupdate and install.ps1 all read.
+
+    .PARAMETER Folder
+        Folder with the release assets. SHA256SUMS itself is skipped.
+
+    .PARAMETER Context
+        Object returned by Get-BuildContext.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Folder,
+
+        [Parameter(Mandatory)]
+        [pscustomobject]$Context
+    )
+
+    $lines = foreach ($file in (Get-ChildItem -LiteralPath $Folder -File | Where-Object { $_.Name -ne 'SHA256SUMS' } | Sort-Object -Property Name)) {
+        '{0}  {1}' -f (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $file.Name
+    }
+    Write-BuildTextFile -Path (Join-Path -Path $Folder -ChildPath 'SHA256SUMS') -Value ((@($lines) -join "`n") + "`n") -Context $Context
+}

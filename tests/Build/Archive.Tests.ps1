@@ -55,3 +55,21 @@ Describe 'Release archive' -Tag 'Build' {
         Get-ArchiveEntry -Path $script:Archive | Should -Be @('GitMe.psd1')
     }
 }
+
+Describe 'Write-BuildChecksumFile' -Tag 'Build' {
+    It 'lists every asset as "<lowercase sha256>  <name>", sorted, and skips itself' {
+        $folder = Join-Path -Path $TestDrive -ChildPath 'release'
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        [IO.File]::WriteAllText((Join-Path -Path $folder -ChildPath 'b.zip'), 'b')
+        [IO.File]::WriteAllText((Join-Path -Path $folder -ChildPath 'a.ps1'), 'a')
+        $context = Get-BuildContext -Root (Get-GitMeTestRepositoryRoot)
+
+        Write-BuildChecksumFile -Folder $folder -Context $context
+        Write-BuildChecksumFile -Folder $folder -Context $context
+
+        $text = [IO.File]::ReadAllText((Join-Path -Path $folder -ChildPath 'SHA256SUMS'))
+        # SHA-256 of 'a' and of 'b'.
+        $text | Should -BeExactly ("ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb  a.ps1`n" +
+            "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d  b.zip`n")
+    }
+}

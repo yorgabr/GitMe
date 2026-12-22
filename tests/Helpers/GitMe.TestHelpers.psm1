@@ -456,6 +456,78 @@ function Start-GitMeMockApi {
     }
 }
 
+function Start-GitMeTestFileServer {
+    <#
+    .SYNOPSIS
+        Serves the files of a folder over HTTP on a free loopback port, for installer tests.
+
+    .DESCRIPTION
+        GET /<name> returns <Root>\<name> as application/octet-stream, like a
+        GitHub release asset; anything else is a 404. Stop it with
+        Stop-GitMeMockApi.
+
+    .PARAMETER Root
+        Folder whose files are served.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Starts a loopback test server only.')]
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Root
+    )
+
+    $probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $probe.Start()
+    $port = ([System.Net.IPEndPoint]$probe.LocalEndpoint).Port
+    $probe.Stop()
+
+    $prefix = "http://localhost:$port/"
+    $listener = [System.Net.HttpListener]::new()
+    $listener.Prefixes.Add($prefix)
+    $listener.Start()
+
+    $server = {
+        param($Listener, $Root)
+
+        while ($Listener.IsListening) {
+            try {
+                $context = $Listener.GetContext()
+            }
+            catch {
+                break
+            }
+
+            $response = $context.Response
+            $name = [System.Uri]::UnescapeDataString($context.Request.Url.AbsolutePath.TrimStart('/'))
+            $file = Join-Path -Path $Root -ChildPath $name
+            if ($name -and -not $name.Contains('/') -and -not $name.Contains('\') -and (Test-Path -LiteralPath $file -PathType Leaf)) {
+                $bytes = [System.IO.File]::ReadAllBytes($file)
+                $response.StatusCode = 200
+                $response.ContentType = 'application/octet-stream'
+            }
+            else {
+                $bytes = [System.Text.Encoding]::UTF8.GetBytes('Not Found')
+                $response.StatusCode = 404
+            }
+            $response.ContentLength64 = $bytes.Length
+            $response.OutputStream.Write($bytes, 0, $bytes.Length)
+            $response.Close()
+        }
+    }
+
+    $powershell = [PowerShell]::Create()
+    $null = $powershell.AddScript($server).AddArgument($listener).AddArgument($Root)
+    $handle = $powershell.BeginInvoke()
+
+    [pscustomobject]@{
+        Url        = $prefix.TrimEnd('/')
+        Listener   = $listener
+        PowerShell = $powershell
+        Handle     = $handle
+    }
+}
+
 function Stop-GitMeMockApi {
     <#
     .SYNOPSIS
@@ -495,5 +567,6 @@ Export-ModuleMember -Function @(
     'New-GitMeTestRepository'
     'Invoke-GitMeTestGit'
     'Start-GitMeMockApi'
+    'Start-GitMeTestFileServer'
     'Stop-GitMeMockApi'
 )

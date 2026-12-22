@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+PackageIdentifier: {{PACKAGE_IDENTIFIER}}
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: {{PUBLISHER}}
+PackageName: {{MODULE_NAME}}
+PackageUrl: {{PROJECT_URI}}
+License: {{LICENSE}}
+LicenseUrl: {{LICENSE_URI}}
+ShortDescription: {{DESCRIPTION}}
+ReleaseNotesUrl: {{PROJECT_URI}}/releases/tag/v{{VERSION}}
+Tags:
+{{WINGET_TAGS}}
+ManifestType: defaultLocale
+ManifestVersion: 1.12.0

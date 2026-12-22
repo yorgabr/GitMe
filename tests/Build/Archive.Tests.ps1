@@ -40,6 +40,13 @@ Describe 'Release archive' -Tag 'Build' {
         Get-BuildArchiveProblem -Path $script:Archive -ModuleName 'GitMe' | Should -BeNullOrEmpty
     }
 
+    It 'flags a missing required entry' {
+        New-BuildArchive -Source $script:Module -Destination $script:Archive
+
+        Get-BuildArchiveProblem -Path $script:Archive -ModuleName 'GitMe' -RequiredEntry @('gitme.exe', 'private/Helper.ps1') |
+            Should -Be @('gitme.exe is missing')
+    }
+
     It 'flags an archive whose files sit inside a GitMe folder' {
         New-BuildArchive -Source $script:Parent -Destination $script:Archive
 

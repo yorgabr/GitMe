@@ -59,7 +59,7 @@
     # manifest cannot say lives here.
     Distribution = @{
         # SPDX identifier, as the Winget and Scoop manifests require.
-        License                 = 'GPL-3.0'
+        License                 = 'GPL-3.0-or-later'
         WingetPackageIdentifier = 'YorgaBabuscan.GitMe'
     }
 

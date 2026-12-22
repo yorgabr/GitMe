@@ -143,6 +143,12 @@ Describe 'Module manifest' -Tag 'Meta' {
         $script:Manifest.ModuleVersion | Should -Match '^\d+\.\d+\.\d+$'
     }
 
+    It 'states the SPDX license of build.settings.psd1 in its Copyright (P06)' {
+        $settings = Import-PowerShellDataFile -Path (Join-Path -Path $script:Root -ChildPath 'build\build.settings.psd1')
+
+        $script:Manifest.Copyright | Should -BeLike "*$($settings.Distribution.License)*"
+    }
+
     It 'points LicenseUri at a file that exists in the repository' {
         $fileName = ($script:Manifest.PrivateData.PSData.LicenseUri -split '/')[-1]
 

@@ -12,6 +12,9 @@
 .PARAMETER Task
     Tasks to run. Defaults to the full chain ('.').
 
+.PARAMETER Bump
+    Version increment for the Bump task (auto, patch, minor or major).
+
 .PARAMETER Proxy
     Proxy server used to download the build dependencies.
 
@@ -26,10 +29,15 @@
 
 .EXAMPLE
     .\build.ps1 -Task Format
+
+.EXAMPLE
+    .\build.ps1 -Task Bump, ReleaseNotes -Bump minor
 #>
 [CmdletBinding()]
 param(
     [string[]]$Task = @('.'),
+
+    [string]$Bump = 'auto',
 
     [uri]$Proxy,
 
@@ -51,4 +59,4 @@ if ($ProxyUseDefaultCredentials) {
 $requirements = Import-PowerShellDataFile -Path (Join-Path -Path $PSScriptRoot -ChildPath 'build\requirements.psd1')
 Import-Module -Name 'InvokeBuild' -RequiredVersion $requirements.InvokeBuild -Force
 
-Invoke-Build -Task $Task -File (Join-Path -Path $PSScriptRoot -ChildPath 'gitme.build.ps1')
+Invoke-Build -Task $Task -File (Join-Path -Path $PSScriptRoot -ChildPath 'gitme.build.ps1') -Bump $Bump

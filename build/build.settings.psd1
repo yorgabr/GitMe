@@ -14,6 +14,7 @@
         Launcher  = 'build\launcher\GitMe.Launcher.cs'
         Tools     = '.tools'
         Analyzer  = 'PSScriptAnalyzerSettings.psd1'
+        Changelog = 'CHANGELOG.md'
     }
 
     Dependencies = @{
@@ -68,6 +69,9 @@
         # Command the Winget package puts on PATH: <Command>.exe at the
         # archive root runs bin\<Command>.ps1.
         Command                 = 'gitme'
+        # GitHub repository of the Scoop bucket; the release workflow writes
+        # the rendered manifest to its bucket folder.
+        ScoopBucket             = 'yorgabr/scoop-bucket'
     }
 
     Publish      = @{

@@ -72,7 +72,7 @@ Decoded only for the lifetime of the single outbound API call that needs it.
 
 ### -AutoBump
 Derives the next SemVer version from Conventional Commits since the last tag,
-using the same logic as `build\version.ps1`.
+using the same logic as GitMe's own release workflow.
 
 ## INPUTS
 

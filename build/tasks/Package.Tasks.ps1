@@ -29,7 +29,6 @@ task Build {
 # Synopsis: Create the release archive and render the Winget, Scoop and installer templates.
 task Package Build, {
     $context = Get-BuildContext -Root $BuildRoot
-    $version = $context.ModuleVersion
     $outputRoot = $context.Paths.Output
 
     # Release assets (archive, checksums, installer) go to out\release.
@@ -54,9 +53,6 @@ task Package Build, {
         $rendered = Expand-BuildTemplate -Text ([IO.File]::ReadAllText($template.FullName)) -Token $tokens
         Write-BuildTextFile -Path (Join-Path -Path $outputRoot -ChildPath $relative) -Value $rendered -Context $context
     }
-
-    $installer = [IO.File]::ReadAllText((Join-Path -Path $context.Paths.Scripts -ChildPath 'install.ps1'))
-    Write-BuildTextFile -Path (Join-Path -Path $releaseFolder -ChildPath 'install.ps1') -Value $installer.Replace('{{VERSION}}', $version) -Context $context
 
     # Published next to the assets, never inside the archive: a checksum
     # shipped in the file it protects proves nothing.

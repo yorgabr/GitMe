@@ -11,7 +11,6 @@
         Output    = 'out'
         Docs      = 'docs'
         Templates = 'build\templates'
-        Scripts   = 'scripts'
         Tools     = '.tools'
         Analyzer  = 'PSScriptAnalyzerSettings.psd1'
     }
@@ -52,6 +51,10 @@
         # Written as UTF-8 with BOM; every other text file is UTF-8 without BOM.
         # Mirrors .editorconfig.
         BomExtensions = @('.ps1', '.psm1', '.psd1', '.ps1xml')
+        # Generated files, relative to Paths.Output, written without BOM in
+        # spite of their extension. The release installer is fetched with
+        # 'irm | iex', where a BOM breaks the command; it must be ASCII-only.
+        NoBomOutputs  = @('release\install.ps1')
     }
 
     # Identity of the package in the distribution channels. Description,

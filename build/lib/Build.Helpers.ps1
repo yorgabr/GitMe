@@ -63,7 +63,8 @@ function Write-BuildTextFile {
 
     .DESCRIPTION
         Extensions listed in Encoding.BomExtensions (build.settings.psd1) are
-        written as UTF-8 with BOM; every other file as UTF-8 without BOM. The
+        written as UTF-8 with BOM; every other file as UTF-8 without BOM, as
+        are the outputs listed in Encoding.NoBomOutputs. The
         text is written exactly as given: no newline is appended. Missing
         parent folders are created.
 
@@ -90,6 +91,10 @@ function Write-BuildTextFile {
     )
 
     $withBom = $Context.Settings.Encoding.BomExtensions -contains [IO.Path]::GetExtension($Path)
+    $outputRoot = $Context.Paths.Output.TrimEnd('\') + '\'
+    if ($withBom -and $Path.StartsWith($outputRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        $withBom = @($Context.Settings.Encoding.NoBomOutputs) -notcontains $Path.Substring($outputRoot.Length)
+    }
     $parent = Split-Path -Path $Path -Parent
     if ($parent -and -not (Test-Path -LiteralPath $parent)) {
         $null = New-Item -ItemType Directory -Path $parent -Force

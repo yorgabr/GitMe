@@ -27,10 +27,10 @@ You have four ways to bring GitMe onto your system, ordered from the quickest to
 The fastest method is the one-liner installer. Open PowerShell and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/yorgabr/GitMe/main/scripts/install.ps1 | iex
+irm https://github.com/yorgabr/GitMe/releases/latest/download/install.ps1 | iex
 ```
 
-This downloads the latest release, verifies cryptographic checksums to guarantee that no byte was tampered with in transit, and drops the module into your user-scope PowerShell modules folder. After that, `Import-Module GitMe` makes the `Invoke-Gitme` function and its `gitme` alias available immediately.
+This downloads the latest release and its `SHA256SUMS`, checks the archive's SHA-256 before extracting anything, and puts the module in your user-scope PowerShell modules folder (`Documents\WindowsPowerShell\Modules`). It needs no administrator rights and changes neither your profile nor `PSModulePath`. The module then loads by itself: `gitme -Help` works in any new session.
 
 If you already use the PowerShell Gallery, the module is published there as well:
 
@@ -50,7 +50,7 @@ And for those who live in the Scoop ecosystem:
 scoop install gitme
 ```
 
-Regardless of the method you choose, the installed code is protected. A SHA-256 checksum manifest is generated during packaging and verified at install time by `scripts\install.ps1`. The Winget and Scoop manifests carry the release archive's real SHA-256 as well (`InstallerSha256` / `hash`), computed fresh for every tagged build — there is no placeholder value shipped in a release. If any file differs from the manifest, the installation aborts before a single command is imported.
+Every channel checks the same archive hash before installing. Each release publishes `SHA256SUMS` next to the archive; `install.ps1` checks the archive against it, and the Winget and Scoop manifests carry the same SHA-256 (`InstallerSha256` / `hash`). If the archive does not match, nothing is installed.
 
 ## Quick Start
 

@@ -10,7 +10,7 @@
         Tests     = 'tests'
         Output    = 'out'
         Docs      = 'docs'
-        Manifests = 'manifests'
+        Templates = 'build\templates'
         Scripts   = 'scripts'
         Tools     = '.tools'
         Analyzer  = 'PSScriptAnalyzerSettings.psd1'
@@ -27,9 +27,10 @@
         # Applied to the shipped module only: build scripts call Invoke-Build
         # and Pester commands that the Windows PowerShell 5.1 profile lacks.
         ModuleOnlyRules = @('PSUseCompatibleCommands', 'PSUseCompatibleTypes')
-        # Parallel formatter jobs for Format and FormatCheck: 0 means one per
-        # processor, 1 formats in the build session without jobs.
-        FormatWorkers   = 0
+        # Formatter jobs for Format and FormatCheck: 0 means one per processor,
+        # 1 formats in the build session without jobs. 1 by default: measured
+        # on an 8-thread machine, starting the jobs cost as much as they saved.
+        FormatWorkers   = 1
     }
 
     Test         = @{
@@ -37,10 +38,12 @@
         CoverageFormat        = 'JaCoCo'
         ResultFormat          = 'NUnitXml'
         Verbosity             = 'Detailed'
-        # Pester 6 experimental parallel runner: one test file per runspace.
-        # Set to $false if it misbehaves; files marked '#pester:no-parallel'
-        # always run sequentially, after the parallel batch.
-        Parallel              = $true
+        # Pester 6 experimental parallel runner: one test file per runspace;
+        # files marked '#pester:no-parallel' always run after the parallel
+        # batch. Off by default: measured, the suite took 132 s in parallel
+        # against 79 s sequentially, as every runspace re-imports the module
+        # and the test helpers.
+        Parallel              = $false
         # Files at the same time; 0 uses every processor.
         ParallelThrottleLimit = 0
     }
@@ -49,6 +52,15 @@
         # Written as UTF-8 with BOM; every other text file is UTF-8 without BOM.
         # Mirrors .editorconfig.
         BomExtensions = @('.ps1', '.psm1', '.psd1', '.ps1xml')
+    }
+
+    # Identity of the package in the distribution channels. Description,
+    # URLs and author come from the module manifest (PSData); only what the
+    # manifest cannot say lives here.
+    Distribution = @{
+        # SPDX identifier, as the Winget and Scoop manifests require.
+        License                 = 'GPL-3.0-or-later'
+        WingetPackageIdentifier = 'YorgaBabuscan.GitMe'
     }
 
     Publish      = @{

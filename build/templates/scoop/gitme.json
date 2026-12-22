@@ -1,0 +1,20 @@
+{
+    "version": "{{VERSION}}",
+    "description": "{{DESCRIPTION}}",
+    "homepage": "{{PROJECT_URI}}",
+    "license": "{{LICENSE}}",
+    "url": "{{RELEASE_URL}}/{{ARCHIVE_NAME}}",
+    "hash": "{{HASH}}",
+    "psmodule": {
+        "name": "{{MODULE_NAME}}"
+    },
+    "checkver": {
+        "github": "{{PROJECT_URI}}"
+    },
+    "autoupdate": {
+        "url": "{{PROJECT_URI}}/releases/download/v$version/{{MODULE_NAME}}.$version.zip",
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
+    }
+}

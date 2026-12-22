@@ -143,17 +143,23 @@ Describe 'Module manifest' -Tag 'Meta' {
         $script:Manifest.ModuleVersion | Should -Match '^\d+\.\d+\.\d+$'
     }
 
+    It 'states the SPDX license of build.settings.psd1 in its Copyright (P06)' {
+        $settings = Import-PowerShellDataFile -Path (Join-Path -Path $script:Root -ChildPath 'build\build.settings.psd1')
+
+        $script:Manifest.Copyright | Should -BeLike "*$($settings.Distribution.License)*"
+    }
+
     It 'points LicenseUri at a file that exists in the repository' {
         $fileName = ($script:Manifest.PrivateData.PSData.LicenseUri -split '/')[-1]
 
         Test-Path -LiteralPath (Join-Path -Path $script:Root -ChildPath $fileName) | Should -BeTrue
     }
 
-    It 'has a real GUID, not the placeholder (pending R25)' -Skip {
+    It 'has a real GUID, not the placeholder (R25)' {
         $script:Manifest.GUID | Should -Not -Be 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
     }
 
-    It 'declares the Desktop edition only (pending R25)' -Skip {
+    It 'declares the Desktop edition only (R25)' {
         $script:Manifest.CompatiblePSEditions | Should -Be @('Desktop')
     }
 

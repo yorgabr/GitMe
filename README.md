@@ -114,8 +114,8 @@ The build pipeline is driven by Invoke-Build. Running `.\build.ps1` from the rep
 GitMe/
 ├── .github/workflows/  # CI/CD pipeline definition
 ├── build/              # Build settings, pinned requirements, bootstrap, tasks, version and changelog scripts
+│   └── templates/      # Winget and Scoop manifest templates, rendered by the Package task
 ├── docs/en-US/         # Command help in markdown (platyPS)
-├── manifests/          # Winget and Scoop package manifest templates
 ├── scripts/            # Release installer and local dev installer
 ├── src/
 │   ├── private/        # Internal helper functions (not exported)
@@ -132,7 +132,7 @@ GitMe/
 
 ## License
 
-GitMe is free software released under the GNU General Public License version 3. You are welcome to use it, study it, share it, and improve it, provided that any distributed derivative work carries the same license. The full text is available in [`LICENSE.md`](./LICENSE.md).
+GitMe is free software released under the GNU General Public License, version 3 or (at your option) any later version (SPDX: `GPL-3.0-or-later`). You are welcome to use it, study it, share it, and improve it, provided that any distributed derivative work carries the same license. The full text is available in [`LICENSE.md`](./LICENSE.md).
 
 ## Acknowledgements
 

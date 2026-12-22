@@ -43,7 +43,7 @@ Every suite carries a tag (`Unit`, `Integration` or `Build`), so you can run one
 
 The `build` folder holds the build configuration and tooling. `build.settings.psd1` is the single source of truth for paths, the coverage threshold and output encoding; `requirements.psd1` pins the build dependencies; `Bootstrap.ps1` vendors them; `tasks\*.Tasks.ps1` defines the Invoke-Build tasks and `lib\Build.Helpers.ps1` their shared helpers; `version.ps1` and `changelog.ps1` dot-source `src\private` rather than keeping their own copies of the Conventional Commits rules. The analyzer and formatter rules live in `PSScriptAnalyzerSettings.psd1` at the repository root, and encoding rules in `.editorconfig`: UTF-8 with BOM for PowerShell files, UTF-8 without BOM for everything else. You rarely need to touch these files unless you are changing the pipeline itself.
 
-The `scripts` folder holds `Install-GitMe.ps1` (the idempotent local/dev installer you run from a cloned working copy) and `install.ps1` (the templated one-liner installer downloaded from a tagged release via `irm ... | iex`). The `manifests` folder contains the Winget and Scoop package definition templates, which are rendered by the `Package` build task — `{{VERSION}}` and `{{HASH}}` tokens are substituted with the real tag version and the release archive's SHA-256 at packaging time. `CONTRIBUTING.md`, `LICENSE.md`, and `README.md` live at the repository root.
+The `scripts` folder holds `Install-GitMe.ps1` (the idempotent local/dev installer you run from a cloned working copy) and `install.ps1` (the templated one-liner installer downloaded from a tagged release via `irm ... | iex`). The `build\templates` folder contains the Winget and Scoop package definition templates, which the `Package` build task renders into `out\`. Their `{{TOKEN}}` values come from single sources (`Get-BuildTemplateToken` in `build\lib\Build.Helpers.ps1`): version, description and URLs from the module manifest, license and package identifier from `Distribution` in `build\build.settings.psd1`, and the release archive's SHA-256. An unknown token fails the build. The release assets (the archive, `install.ps1` and `SHA256SUMS`) go to `out\release`. `CONTRIBUTING.md`, `LICENSE.md`, and `README.md` live at the repository root.
 
 ## Making a Change
 
@@ -85,7 +85,7 @@ This executes the default task chain: Clean, FormatCheck, Analyze, Security, Tes
 
 While you iterate on code, `.\build.ps1 -Task QuickTest` runs only the unit tests, without coverage and without the integration suite, in a fraction of the time. It is a shortcut, not a gate: run the full `.\build.ps1` before you push.
 
-Test files run in parallel, one per runspace (`Test.Parallel` in `build\build.settings.psd1`). A file that touches process-wide state, such as `[Console]::Out`, environment variables or the process's current directory, must start with a `#pester:no-parallel` line so that it runs on its own after the parallel batch.
+Test files can run in parallel, one per runspace (`Test.Parallel` in `build\build.settings.psd1`). It is off by default because, measured, it made this suite slower. Still, a file that touches process-wide state, such as `[Console]::Out`, environment variables or the console encoding, must start with a `#pester:no-parallel` line, so that turning it on stays safe.
 
 Builds load .NET assemblies (Pester's among them) that cannot be unloaded from a session. After a dependency version changes, run the build in a fresh process: `powershell.exe -NoProfile -File .\build.ps1`.
 

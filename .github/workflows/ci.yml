@@ -91,9 +91,7 @@ jobs:
         with:
           name: package
           path: |
-            out/nuget/*.zip
+            out/release/*
             out/winget/*.yaml
             out/scoop/*.json
-            out/install.ps1
-            out/checksums.json
           if-no-files-found: error

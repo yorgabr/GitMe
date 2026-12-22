@@ -365,3 +365,234 @@ function Invoke-BuildFormatter {
         Sort-Object -Property Path |
         ForEach-Object { [pscustomobject]@{ Path = [string]$_.Path; Formatted = [string]$_.Formatted } }
 }
+
+function Get-BuildTemplateToken {
+    <#
+    .SYNOPSIS
+        Returns the values that package templates may reference as {{NAME}}.
+
+    .DESCRIPTION
+        Every value comes from a single source: the version, description,
+        author and URLs from the module manifest; the license and package
+        identifier from Distribution in build.settings.psd1; the hash from
+        the archive just built.
+
+    .PARAMETER Context
+        Object returned by Get-BuildContext.
+
+    .PARAMETER ArchiveHash
+        SHA-256 of the release archive, lowercase hexadecimal.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$Context,
+
+        [Parameter(Mandatory)]
+        [string]$ArchiveHash
+    )
+
+    $manifest = Import-PowerShellDataFile -Path $Context.ManifestPath
+    $psData = $manifest.PrivateData.PSData
+    $distribution = $Context.Settings.Distribution
+    $version = $Context.ModuleVersion
+
+    @{
+        MODULE_NAME        = $Context.ModuleName
+        VERSION            = $version
+        HASH               = $ArchiveHash
+        ARCHIVE_NAME       = Get-BuildArchiveName -Context $Context
+        DESCRIPTION        = $manifest.Description
+        PUBLISHER          = $manifest.Author
+        PROJECT_URI        = $psData.ProjectUri
+        LICENSE_URI        = $psData.LicenseUri
+        RELEASE_URL        = "$($psData.ProjectUri)/releases/download/v$version"
+        LICENSE            = $distribution.License
+        PACKAGE_IDENTIFIER = $distribution.WingetPackageIdentifier
+    }
+}
+
+function Get-BuildArchiveName {
+    <#
+    .SYNOPSIS
+        Returns the file name of the release archive: <Module>.<Version>.zip.
+
+    .PARAMETER Context
+        Object returned by Get-BuildContext.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$Context
+    )
+
+    "$($Context.ModuleName).$($Context.ModuleVersion).zip"
+}
+
+function Expand-BuildTemplate {
+    <#
+    .SYNOPSIS
+        Replaces {{NAME}} tokens in a template and fails on any token it does not know.
+
+    .DESCRIPTION
+        The result always has LF line endings: on Windows the working copy
+        holds the templates with CRLF (.gitattributes text=auto), and the
+        rendered manifests must not depend on the checkout.
+
+    .PARAMETER Text
+        Template text.
+
+    .PARAMETER Token
+        Values by name, as Get-BuildTemplateToken returns them.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Text,
+
+        [Parameter(Mandatory)]
+        [hashtable]$Token
+    )
+
+    $Text = $Text -replace "`r`n", "`n"
+    foreach ($name in $Token.Keys) {
+        $Text = $Text.Replace("{{$name}}", [string]$Token[$name])
+    }
+
+    $unknown = @([regex]::Matches($Text, '\{\{[A-Za-z_]+\}\}') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+    if ($unknown.Count -gt 0) {
+        throw "Unknown template token(s): $($unknown -join ', ')."
+    }
+    $Text
+}
+
+function New-BuildArchive {
+    <#
+    .SYNOPSIS
+        Zips the contents of a folder, with the folder's files at the archive root.
+
+    .DESCRIPTION
+        The release archive's layout is defined here and nowhere else: the
+        module folder's contents sit at the root (GitMe.psd1, GitMe.psm1,
+        private/, ...), with no wrapping GitMe/ folder, so Scoop, Winget and
+        install.ps1 can all extract it straight into a module folder.
+
+        Entries are written with forward slashes. Compress-Archive in
+        Windows PowerShell 5.1 writes backslashes, which other zip tools
+        read as part of the file name.
+
+    .PARAMETER Source
+        Folder whose contents go into the archive.
+
+    .PARAMETER Destination
+        Path of the archive to create; an existing file is replaced.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Writes build output only.')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Source,
+
+        [Parameter(Mandatory)]
+        [string]$Destination
+    )
+
+    Add-Type -AssemblyName 'System.IO.Compression', 'System.IO.Compression.FileSystem'
+
+    if (Test-Path -LiteralPath $Destination) {
+        Remove-Item -LiteralPath $Destination -Force
+    }
+    $null = New-Item -ItemType Directory -Path (Split-Path -Path $Destination -Parent) -Force
+
+    $root = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\') + '\'
+    $archive = [System.IO.Compression.ZipFile]::Open($Destination, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in (Get-ChildItem -LiteralPath $root -File -Recurse | Sort-Object -Property FullName)) {
+            $entryName = $file.FullName.Substring($root.Length).Replace('\', '/')
+            $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive, $file.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal)
+        }
+    }
+    finally {
+        $archive.Dispose()
+    }
+}
+
+function Get-BuildArchiveProblem {
+    <#
+    .SYNOPSIS
+        Returns what is wrong with a release archive's layout; nothing means it is right.
+
+    .PARAMETER Path
+        Archive to inspect.
+
+    .PARAMETER ModuleName
+        Module whose manifest must sit at the archive root.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path,
+
+        [Parameter(Mandatory)]
+        [string]$ModuleName
+    )
+
+    Add-Type -AssemblyName 'System.IO.Compression', 'System.IO.Compression.FileSystem'
+
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $entries = @($archive.Entries | ForEach-Object { $_.FullName })
+    }
+    finally {
+        $archive.Dispose()
+    }
+
+    if ($entries.Count -eq 0) {
+        'the archive is empty'
+        return
+    }
+    if ($entries -notcontains "$ModuleName.psd1") {
+        "$ModuleName.psd1 is not at the archive root"
+    }
+    foreach ($entry in $entries) {
+        if ($entry.Contains('\')) {
+            "entry '$entry' uses backslashes"
+        }
+    }
+}
+
+function Write-BuildChecksumFile {
+    <#
+    .SYNOPSIS
+        Writes SHA256SUMS for every file in a folder, in the sha256sum format.
+
+    .DESCRIPTION
+        One line per file, '<lowercase hash>  <file name>', sorted by name,
+        LF line endings, UTF-8 without BOM: what 'sha256sum -c', Scoop's
+        autoupdate and install.ps1 all read.
+
+    .PARAMETER Folder
+        Folder with the release assets. SHA256SUMS itself is skipped.
+
+    .PARAMETER Context
+        Object returned by Get-BuildContext.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Folder,
+
+        [Parameter(Mandatory)]
+        [pscustomobject]$Context
+    )
+
+    $lines = foreach ($file in (Get-ChildItem -LiteralPath $Folder -File | Where-Object { $_.Name -ne 'SHA256SUMS' } | Sort-Object -Property Name)) {
+        '{0}  {1}' -f (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $file.Name
+    }
+    Write-BuildTextFile -Path (Join-Path -Path $Folder -ChildPath 'SHA256SUMS') -Value ((@($lines) -join "`n") + "`n") -Context $Context
+}

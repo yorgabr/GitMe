@@ -1,11 +1,11 @@
 ﻿@{
     RootModule           = 'GitMe.psm1'
     ModuleVersion        = '1.0.0'
-    CompatiblePSEditions = @('Desktop', 'Core')
-    GUID                 = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+    CompatiblePSEditions = @('Desktop')
+    GUID                 = '7accc866-dc55-406c-ad83-924d8eeda5bb'
     Author               = 'Yorga Babuscan'
     CompanyName          = 'Yorga Babuscan'
-    Copyright            = '(c) 2026 Yorga Babuscan. Licensed under GPL-3.0.'
+    Copyright            = '(c) 2026 Yorga Babuscan. Licensed under GPL-3.0-or-later.'
     Description          = 'Professional Git repository initializer with remote publishing support for GitHub, GitLab, and local/CIFS remotes. Idempotent, tab-completed, and CI/CD ready.'
     PowerShellVersion    = '5.1'
     RequiredModules      = @()

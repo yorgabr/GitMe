@@ -436,6 +436,11 @@ function Expand-BuildTemplate {
     .SYNOPSIS
         Replaces {{NAME}} tokens in a template and fails on any token it does not know.
 
+    .DESCRIPTION
+        The result always has LF line endings: on Windows the working copy
+        holds the templates with CRLF (.gitattributes text=auto), and the
+        rendered manifests must not depend on the checkout.
+
     .PARAMETER Text
         Template text.
 
@@ -452,6 +457,7 @@ function Expand-BuildTemplate {
         [hashtable]$Token
     )
 
+    $Text = $Text -replace "`r`n", "`n"
     foreach ($name in $Token.Keys) {
         $Text = $Text.Replace("{{$name}}", [string]$Token[$name])
     }

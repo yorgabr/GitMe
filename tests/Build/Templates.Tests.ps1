@@ -21,6 +21,10 @@ Describe 'Expand-BuildTemplate' -Tag 'Build' {
         Expand-BuildTemplate -Text '{{A}}-{{A}}' -Token @{ A = 'x' } | Should -BeExactly 'x-x'
     }
 
+    It 'turns CRLF into LF, whatever the checkout did' {
+        Expand-BuildTemplate -Text "a: {{A}}`r`nb: 2`r`n" -Token @{ A = '1' } | Should -BeExactly "a: 1`nb: 2`n"
+    }
+
     It 'fails on a token it does not know' {
         { Expand-BuildTemplate -Text 'a {{NOPE}} b' -Token @{ A = 'x' } } |
             Should -Throw -ExpectedMessage '*Unknown template token(s): {{NOPE}}*'

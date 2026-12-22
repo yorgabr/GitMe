@@ -10,7 +10,7 @@
         Tests     = 'tests'
         Output    = 'out'
         Docs      = 'docs'
-        Manifests = 'manifests'
+        Templates = 'build\templates'
         Scripts   = 'scripts'
         Tools     = '.tools'
         Analyzer  = 'PSScriptAnalyzerSettings.psd1'
@@ -52,6 +52,15 @@
         # Written as UTF-8 with BOM; every other text file is UTF-8 without BOM.
         # Mirrors .editorconfig.
         BomExtensions = @('.ps1', '.psm1', '.psd1', '.ps1xml')
+    }
+
+    # Identity of the package in the distribution channels. Description,
+    # URLs and author come from the module manifest (PSData); only what the
+    # manifest cannot say lives here.
+    Distribution = @{
+        # SPDX identifier, as the Winget and Scoop manifests require.
+        License                 = 'GPL-3.0'
+        WingetPackageIdentifier = 'YorgaBabuscan.GitMe'
     }
 
     Publish      = @{

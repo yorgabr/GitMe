@@ -46,17 +46,17 @@ task Package Build, {
     Compress-Archive -Path (Join-Path -Path $context.ModuleOutput -ChildPath '*') -DestinationPath $archivePath -Force
 
     # Winget and Scoop both verify the archive's SHA-256 before installing.
-    $archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+    $archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Build -Color Cyan -Text "Archive SHA-256: $archiveHash"
 
-    $templates = @(
-        @{ Source = 'winget\GitMe.yaml'; Target = 'winget\GitMe.yaml' },
-        @{ Source = 'scoop\gitme.json'; Target = 'scoop\gitme.json' }
-    )
-    foreach ($template in $templates) {
-        $text = [IO.File]::ReadAllText((Join-Path -Path $context.Paths.Manifests -ChildPath $template.Source))
-        $rendered = $text.Replace('{{VERSION}}', $version).Replace('{{HASH}}', $archiveHash)
-        Write-BuildTextFile -Path (Join-Path -Path $outputRoot -ChildPath $template.Target) -Value $rendered -Context $context
+    # Every template under build/templates is rendered to the same relative
+    # path under out/; an unknown {{TOKEN}} fails the build.
+    $tokens = Get-BuildTemplateToken -Context $context -ArchiveHash $archiveHash
+    $templateRoot = $context.Paths.Templates.TrimEnd('\') + '\'
+    foreach ($template in (Get-ChildItem -LiteralPath $context.Paths.Templates -File -Recurse)) {
+        $relative = $template.FullName.Substring($templateRoot.Length)
+        $rendered = Expand-BuildTemplate -Text ([IO.File]::ReadAllText($template.FullName)) -Token $tokens
+        Write-BuildTextFile -Path (Join-Path -Path $outputRoot -ChildPath $relative) -Value $rendered -Context $context
     }
 
     $installer = [IO.File]::ReadAllText((Join-Path -Path $context.Paths.Scripts -ChildPath 'install.ps1'))

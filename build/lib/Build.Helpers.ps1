@@ -365,3 +365,100 @@ function Invoke-BuildFormatter {
         Sort-Object -Property Path |
         ForEach-Object { [pscustomobject]@{ Path = [string]$_.Path; Formatted = [string]$_.Formatted } }
 }
+
+function Get-BuildTemplateToken {
+    <#
+    .SYNOPSIS
+        Returns the values that package templates may reference as {{NAME}}.
+
+    .DESCRIPTION
+        Every value comes from a single source: the version, description,
+        author and URLs from the module manifest; the license and package
+        identifier from Distribution in build.settings.psd1; the hash from
+        the archive just built.
+
+    .PARAMETER Context
+        Object returned by Get-BuildContext.
+
+    .PARAMETER ArchiveHash
+        SHA-256 of the release archive, lowercase hexadecimal.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$Context,
+
+        [Parameter(Mandatory)]
+        [string]$ArchiveHash
+    )
+
+    $manifest = Import-PowerShellDataFile -Path $Context.ManifestPath
+    $psData = $manifest.PrivateData.PSData
+    $distribution = $Context.Settings.Distribution
+    $version = $Context.ModuleVersion
+
+    @{
+        MODULE_NAME        = $Context.ModuleName
+        VERSION            = $version
+        HASH               = $ArchiveHash
+        ARCHIVE_NAME       = Get-BuildArchiveName -Context $Context
+        DESCRIPTION        = $manifest.Description
+        PUBLISHER          = $manifest.Author
+        PROJECT_URI        = $psData.ProjectUri
+        LICENSE_URI        = $psData.LicenseUri
+        RELEASE_URL        = "$($psData.ProjectUri)/releases/download/v$version"
+        LICENSE            = $distribution.License
+        PACKAGE_IDENTIFIER = $distribution.WingetPackageIdentifier
+    }
+}
+
+function Get-BuildArchiveName {
+    <#
+    .SYNOPSIS
+        Returns the file name of the release archive: <Module>.<Version>.zip.
+
+    .PARAMETER Context
+        Object returned by Get-BuildContext.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$Context
+    )
+
+    "$($Context.ModuleName).$($Context.ModuleVersion).zip"
+}
+
+function Expand-BuildTemplate {
+    <#
+    .SYNOPSIS
+        Replaces {{NAME}} tokens in a template and fails on any token it does not know.
+
+    .PARAMETER Text
+        Template text.
+
+    .PARAMETER Token
+        Values by name, as Get-BuildTemplateToken returns them.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Text,
+
+        [Parameter(Mandatory)]
+        [hashtable]$Token
+    )
+
+    foreach ($name in $Token.Keys) {
+        $Text = $Text.Replace("{{$name}}", [string]$Token[$name])
+    }
+
+    $unknown = @([regex]::Matches($Text, '\{\{[A-Za-z_]+\}\}') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+    if ($unknown.Count -gt 0) {
+        throw "Unknown template token(s): $($unknown -join ', ')."
+    }
+    $Text
+}

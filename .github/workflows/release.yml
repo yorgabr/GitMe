@@ -1,0 +1,353 @@
+# Release automation, Release PR model.
+#
+# prepare (run by hand): computes the next version from the Conventional
+#   Commits since the last vX.Y.Z tag, writes it into src/GitMe.psd1, adds
+#   its CHANGELOG.md section and opens the pull request release/vX.Y.Z.
+#   Merging that pull request is the decision to release.
+# build + publish (push to main that changes src/GitMe.psd1): when the
+#   manifest version has no tag yet, test and package that very commit,
+#   tag it, create the GitHub release and publish to the PowerShell Gallery,
+#   all in this run. A tag pushed with GITHUB_TOKEN would not start another
+#   workflow, so nothing waits for one.
+# scoop + winget: after publishing, write the Scoop manifest to the bucket
+#   and open the pull request in microsoft/winget-pkgs. Microsoft reviews
+#   that one, so its failure never fails the release.
+#
+# dry_run (default for a manual run) does everything except pushing,
+# opening the pull request, tagging and publishing: the build job then
+# tests and packages the prepared files, and uploads what would be released.
+#
+# Every decision is taken by build.ps1 tasks (Bump, ReleaseCheck,
+# ReleaseNotes, Publish); this file only wires them together.
+#
+# Secrets:
+#   RELEASE_TOKEN      fine-grained token for this repository (Contents and
+#                      Pull requests, read and write) and the Scoop bucket
+#                      repository (Contents, read and write). A pull request
+#                      opened with GITHUB_TOKEN would not run the required
+#                      checks.
+#   WINGET_TOKEN       classic token with the public_repo scope, which
+#                      wingetcreate needs to fork winget-pkgs and open the
+#                      pull request.
+#   PSGALLERY_API_KEY  PowerShell Gallery API key, as a secret of the
+#                      'release' environment.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment (auto reads the commits since the last tag)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+      dry_run:
+        description: Dry run (no push, pull request, tag or publishing)
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: [src/GitMe.psd1]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: powershell
+
+jobs:
+  prepare:
+    name: Prepare the release pull request
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - name: Check the release token
+        if: ${{ !inputs.dry_run }}
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if (-not $env:RELEASE_TOKEN) {
+              throw 'Add the RELEASE_TOKEN secret (fine-grained token for this repository: Contents and Pull requests, read and write).'
+          }
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ inputs.dry_run && github.token || secrets.RELEASE_TOKEN }}
+
+      - name: Cache build dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools
+          key: build-tools-${{ runner.os }}-${{ hashFiles('build/requirements.psd1') }}
+
+      - name: Bump the version and write the changelog section
+        id: bump
+        env:
+          GITME_BUMP: ${{ inputs.bump }}
+        run: .\build.ps1 -Task Bump, ReleaseNotes -Bump $env:GITME_BUMP
+
+      - name: Show the changes
+        run: git --no-pager diff
+
+      - name: Upload the prepared files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prepared-release
+          path: |
+            src/GitMe.psd1
+            CHANGELOG.md
+            out/release-notes.md
+          if-no-files-found: error
+
+      - name: Open the release pull request
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GITME_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          # Windows PowerShell turns git's progress on stderr into errors
+          # under 'Stop'; exit codes are checked instead.
+          $ErrorActionPreference = 'Continue'
+          function Assert-ExitCode([string]$Step) {
+              if ($LASTEXITCODE -ne 0) { throw "$Step failed with exit code $LASTEXITCODE." }
+          }
+
+          $branch = "release/v$env:GITME_VERSION"
+          $title = "chore(release): v$env:GITME_VERSION"
+          git ls-remote --exit-code --heads origin $branch > $null
+          if ($LASTEXITCODE -eq 0) {
+              throw "The branch $branch already exists: merge or close its pull request first."
+          }
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --quiet --create $branch; Assert-ExitCode 'git switch'
+          git add -- src/GitMe.psd1 CHANGELOG.md; Assert-ExitCode 'git add'
+          git commit --quiet -m $title; Assert-ExitCode 'git commit'
+          git push --quiet origin "HEAD:refs/heads/$branch"; Assert-ExitCode 'git push'
+
+          $body = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'release-pr.md'
+          $notes = [IO.File]::ReadAllText((Join-Path -Path $PWD -ChildPath 'out\release-notes.md'))
+          $text = "Merging this pull request releases v$env:GITME_VERSION.`n`n$notes"
+          [IO.File]::WriteAllText($body, $text, [Text.UTF8Encoding]::new($false))
+          gh pr create --base main --head $branch --title $title --body-file $body; Assert-ExitCode 'gh pr create'
+
+  build:
+    name: Test and package the release
+    needs: [prepare]
+    # prepare is skipped on push; !cancelled() keeps this job from being
+    # skipped with it.
+    if: ${{ !cancelled() && (github.event_name == 'push' || (inputs.dry_run && needs.prepare.result == 'success')) }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+      scoop-bucket: ${{ steps.check.outputs.scoop-bucket }}
+      winget-identifier: ${{ steps.check.outputs.winget-identifier }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Cache build dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools
+          key: build-tools-${{ runner.os }}-${{ hashFiles('build/requirements.psd1') }}
+
+      - name: Apply the prepared files (dry run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prepared-release
+          path: .
+
+      - name: Check whether the manifest version is released
+        id: check
+        run: .\build.ps1 -Task ReleaseCheck
+
+      - name: Run the full build and write the release notes
+        if: steps.check.outputs.release == 'true'
+        run: .\build.ps1 -Task '.', 'ReleaseNotes'
+
+      - name: Attest the build provenance of the release assets
+        if: steps.check.outputs.release == 'true' && github.event_name == 'push'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/release/*
+
+      - name: Upload the release files
+        if: steps.check.outputs.release == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            out/release/
+            out/scoop/
+            out/winget/
+            out/GitMe/
+            out/release-notes.md
+          if-no-files-found: error
+
+  publish:
+    name: Tag, GitHub release and PowerShell Gallery
+    needs: [build]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.outputs.release == 'true' }}
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GITME_TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Cache build dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools
+          key: build-tools-${{ runner.os }}-${{ hashFiles('build/requirements.psd1') }}
+
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+
+      # Each step skips what an earlier, partly failed run already did, so
+      # the job can simply be re-run.
+      - name: Tag the release commit
+        run: |
+          $ErrorActionPreference = 'Continue'
+          git rev-parse --quiet --verify "refs/tags/$env:GITME_TAG" > $null
+          if ($LASTEXITCODE -eq 0) {
+              "$env:GITME_TAG already exists."
+              exit 0
+          }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag --annotate $env:GITME_TAG --message "GitMe $env:GITME_TAG" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "git tag failed with exit code $LASTEXITCODE." }
+          git push --quiet origin "refs/tags/$env:GITME_TAG"
+          if ($LASTEXITCODE -ne 0) { throw "git push failed with exit code $LASTEXITCODE." }
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          gh release view $env:GITME_TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+              "The $env:GITME_TAG release already exists."
+              exit 0
+          }
+          $assets = @(Get-ChildItem -LiteralPath 'out\release' -File | ForEach-Object { $_.FullName })
+          gh release create $env:GITME_TAG @assets --verify-tag --title "GitMe $env:GITME_TAG" --notes-file 'out\release-notes.md'
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE." }
+
+      - name: Publish to the PowerShell Gallery
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: .\build.ps1 -Task Publish
+
+  scoop:
+    name: Update the Scoop bucket
+    needs: [build, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: windows-latest
+    env:
+      GITME_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Check the release token
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if (-not $env:RELEASE_TOKEN) {
+              throw 'Add the RELEASE_TOKEN secret, with Contents (read and write) on the Scoop bucket repository too.'
+          }
+
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+
+      - name: Checkout the bucket
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.build.outputs.scoop-bucket }}
+          token: ${{ secrets.RELEASE_TOKEN }}
+          path: scoop-bucket
+
+      - name: Commit the new manifest
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Assert-ExitCode([string]$Step) {
+              if ($LASTEXITCODE -ne 0) { throw "$Step failed with exit code $LASTEXITCODE." }
+          }
+
+          $manifest = Get-Item -Path 'out\scoop\*.json'
+          $bucket = Join-Path -Path $PWD -ChildPath 'scoop-bucket\bucket'
+          $null = New-Item -ItemType Directory -Path $bucket -Force
+          Copy-Item -LiteralPath $manifest.FullName -Destination $bucket -Force
+
+          git -C scoop-bucket add --all; Assert-ExitCode 'git add'
+          git -C scoop-bucket diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+              "The bucket already has $($manifest.BaseName) $env:GITME_VERSION."
+              exit 0
+          }
+          git -C scoop-bucket config user.name 'github-actions[bot]'
+          git -C scoop-bucket config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C scoop-bucket commit --quiet -m "$($manifest.BaseName): Update to version $env:GITME_VERSION"; Assert-ExitCode 'git commit'
+          git -C scoop-bucket push --quiet; Assert-ExitCode 'git push'
+
+  winget:
+    name: Submit to winget-pkgs
+    needs: [build, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: windows-latest
+    # The pull request waits for Microsoft's review; the release stands either way.
+    continue-on-error: true
+    steps:
+      - name: Check the Winget token
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_TOKEN) {
+              throw 'Add the WINGET_TOKEN secret (classic token with the public_repo scope).'
+          }
+
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+
+      # wingetcreate validates the manifests against the Winget schema
+      # before it forks winget-pkgs and opens the pull request.
+      - name: Submit the manifests
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile 'wingetcreate.exe' -UseBasicParsing
+          .\wingetcreate.exe submit --token $env:WINGET_TOKEN 'out\winget'
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate exited with code $LASTEXITCODE." }

@@ -1,7 +1,7 @@
 ﻿# Conventional Commits 1.0.0 and Conventional Branch 1.1.0 rules for GitMe.
 #
-# Single source of truth for the pull-request checks, and later for the
-# version bump, the changelog and the commit-msg hook. It ships inside the
+# Single source of truth for the pull-request checks, the version bump
+# (-AutoBump and the release workflow) and the changelog. It ships inside the
 # module so that GitMe can apply the same rules to the repositories it
 # creates.
 @{
@@ -22,6 +22,11 @@
             style    = @{ Bump = 'none'; Section = '' }
             test     = @{ Bump = 'none'; Section = '' }
         }
+
+        # Changelog layout: breaking changes first, under BreakingSection,
+        # then every non-empty Section above, in this order.
+        BreakingSection       = 'Breaking Changes'
+        SectionOrder          = @('Added', 'Fixed', 'Performance', 'Reverted')
 
         # <type>[(<scope>)][!]: <description>
         HeaderPattern         = '^(?<type>[a-z]+)(?:\((?<scope>[^()\r\n]*)\))?(?<breaking>!)?: (?<description>\S.*)$'

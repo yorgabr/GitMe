@@ -22,5 +22,4 @@
             RequireLicenseAcceptance = $false
         }
     }
-    HelpInfoURI          = 'https://github.com/yorgabr/GitMe#readme'
 }

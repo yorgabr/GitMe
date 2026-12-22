@@ -163,7 +163,7 @@ Describe 'Module manifest' -Tag 'Meta' {
         $script:Manifest.CompatiblePSEditions | Should -Be @('Desktop')
     }
 
-    It 'has no HelpInfoURI without updatable help behind it (pending B13)' -Skip {
+    It 'has no HelpInfoURI without updatable help behind it (B13)' {
         $script:Manifest.ContainsKey('HelpInfoURI') | Should -BeFalse
     }
 }

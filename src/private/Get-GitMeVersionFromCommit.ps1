@@ -4,14 +4,12 @@
         Returns the next MAJOR.MINOR.PATCH version from the Conventional Commits since the latest version tag.
 
     .DESCRIPTION
-        Each commit is read as a header and a body (git log fields separated
-        by %x1f, records by %x1e), never as loose lines:
-        - the header's type decides the bump, through Commit.Types in
-          data/Conventions.psd1 (feat: minor; fix, perf: patch);
-        - a '!' before the colon, or a body line that starts a
-          'BREAKING CHANGE:' or 'BREAKING-CHANGE:' footer, means major.
-        A body line that merely starts with 'feat:', or a sentence that
-        mentions "breaking change", changes nothing.
+        The commits come from 'git log --format=%s%x1f%b%x1e' and are read by
+        ConvertFrom-GitMeConventionalCommit, the parser the build's release
+        tasks share: feat gives minor; fix and perf give patch; a '!' or a
+        BREAKING CHANGE footer gives major. A body line that merely starts
+        with 'feat:', or a sentence that mentions "breaking change", changes
+        nothing.
 
     .PARAMETER CurrentVersion
         Version to bump, as MAJOR.MINOR.PATCH. Anything else throws.
@@ -41,12 +39,10 @@
     if ($CurrentVersion -notmatch '^\d+\.\d+\.\d+$') {
         throw "'$CurrentVersion' is not a MAJOR.MINOR.PATCH version."
     }
-    $version = [version]$CurrentVersion
 
     if (-not $Rules) {
         $Rules = Get-GitMeConvention
     }
-    $commitRules = $Rules.Commit
 
     # Only version tags count. Without any, git exits 128 and prints
     # 'fatal: No names found': that text must never become the log range.
@@ -66,46 +62,6 @@
         return $CurrentVersion
     }
 
-    $levels = @{ none = 0; patch = 1; minor = 2; major = 3 }
-    $bump = 0
-    $text = @($log.Output) -join "`n"
-    foreach ($record in $text.Split([char]0x1e)) {
-        $fields = $record.Split([char]0x1f)
-        $header = $fields[0].Trim()
-        if (-not $header) {
-            continue
-        }
-        $body = ''
-        if ($fields.Count -gt 1) {
-            $body = $fields[1]
-        }
-
-        $level = 0
-        $match = [regex]::Match($header, $commitRules.HeaderPattern)
-        if ($match.Success) {
-            $type = $commitRules.Types[$match.Groups['type'].Value]
-            if ($type) {
-                $level = $levels[$type.Bump]
-            }
-            if ($match.Groups['breaking'].Success) {
-                $level = 3
-            }
-        }
-        foreach ($line in ($body -split "`r?`n")) {
-            if ($line -cmatch $commitRules.BreakingFooterPattern) {
-                $level = 3
-            }
-        }
-
-        if ($level -gt $bump) {
-            $bump = $level
-        }
-    }
-
-    switch ($bump) {
-        3 { return "$($version.Major + 1).0.0" }
-        2 { return "$($version.Major).$($version.Minor + 1).0" }
-        1 { return "$($version.Major).$($version.Minor).$($version.Build + 1)" }
-        default { return $CurrentVersion }
-    }
+    $commits = @(ConvertFrom-GitMeConventionalCommit -Text (@($log.Output) -join "`n") -Rules $Rules)
+    Step-GitMeVersion -Version $CurrentVersion -Level (Get-GitMeBumpLevel -Commit $commits)
 }

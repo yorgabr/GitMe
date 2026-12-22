@@ -8,7 +8,7 @@
         checks on pull-request titles and branch names, so all of them agree
         on what a feat, a fix or a breaking change is. Inside the module the
         file is found under the module base; when the function is
-        dot-sourced on its own (build/version.ps1), next to src/private.
+        dot-sourced on its own (build/lib/Release.Helpers.ps1), next to src/private.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
